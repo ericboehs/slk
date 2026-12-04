@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `slk unread --json` gives each channel, DM and group DM its `latest` (newest message ts) and `last_read`, so a poller can tell a new message from one it has seen even when the mention count stays the same.
 - `slk unread --json` adds `threads` (`{"unread": bool, "mentions": n}`, from `client.counts`) and `activity` (the activity-feed kinds with an unread count, such as `message_reaction`, `thread_v2` or `bot_dm_bundle`). A poller can watch this one cheap call and fetch `slk activity` or messages only when something changed.
 
 ### Fixed

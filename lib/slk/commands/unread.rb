@@ -175,11 +175,16 @@ module Slk
 
       def format_group_dm_json(workspace, group_dm)
         { id: group_dm['id'], mentions: group_dm['mention_count'],
-          label: group_dm_label.label(workspace, group_dm['id']) }
+          label: group_dm_label.label(workspace, group_dm['id']), **read_marks(group_dm) }
+      end
+
+      # The newest message's ts and the read marker, so a poller can tell a new message at the same count
+      def read_marks(item)
+        { latest: item['latest'], last_read: item['last_read'] }.select { |_key, ts| ts.is_a?(String) && !ts.empty? }
       end
 
       def format_channel_json(workspace, channel)
-        channel_hash = { id: channel['id'], mentions: channel['mention_count'] }
+        channel_hash = { id: channel['id'], mentions: channel['mention_count'], **read_marks(channel) }
         channel_name = unread_channel_name(workspace, channel['id'])
         channel_hash[:name] = channel_name if channel_name
         channel_hash
@@ -195,7 +200,7 @@ module Slk
       end
 
       def format_dm_json(workspace, dm_item)
-        dm_hash = { id: dm_item['id'], mentions: dm_item['mention_count'] }
+        dm_hash = { id: dm_item['id'], mentions: dm_item['mention_count'], **read_marks(dm_item) }
         user_id = dm_item['user_id'] || dm_item['user']
         if user_id
           user_name = cache_store.get_user(workspace.name, user_id)
