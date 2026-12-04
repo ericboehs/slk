@@ -180,9 +180,18 @@ module Slk
 
       def format_channel_json(workspace, channel)
         channel_hash = { id: channel['id'], mentions: channel['mention_count'] }
-        channel_name = cache_store.get_channel_name(workspace.name, channel['id'])
+        channel_name = unread_channel_name(workspace, channel['id'])
         channel_hash[:name] = channel_name if channel_name
         channel_hash
+      end
+
+      # The cached name, or conversations.info when the cache has never seen
+      # the channel (one the user was added to but slk has not listed since);
+      # resolve_channel_label caches what it finds, so the lookup happens once.
+      # nil when the lookup fails too, so callers can fall back to the ID.
+      def unread_channel_name(workspace, channel_id)
+        label = resolve_channel_label(workspace, channel_id)
+        label == "##{channel_id}" ? nil : label.delete_prefix('#')
       end
 
       def format_dm_json(workspace, dm_item)
@@ -236,7 +245,7 @@ module Slk
       end
 
       def display_channel(workspace, channel, conversations_api, formatter)
-        name = cache_store.get_channel_name(workspace.name, channel['id']) || channel['id']
+        name = unread_channel_name(workspace, channel['id']) || channel['id']
         puts
         puts "#{output.bold("##{name}")} (showing last #{@options[:limit]})"
         puts
