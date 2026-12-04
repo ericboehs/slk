@@ -134,7 +134,9 @@ module Slk
         {
           unread_ims: filter_unread_ims(counts['ims'] || []),
           unread_group_dms: filter_unread_channels(counts['mpims'] || [], muted_ids),
-          unread_channels: filter_unread_channels(counts['channels'] || [], muted_ids)
+          unread_channels: filter_unread_channels(counts['channels'] || [], muted_ids),
+          threads: counts['threads'] || {},
+          activity: counts['activity_v2'] || {}
         }
       end
 
@@ -156,8 +158,19 @@ module Slk
         {
           channels: data[:unread_channels].map { |c| format_channel_json(workspace, c) },
           dms: data[:unread_ims].map { |i| format_dm_json(workspace, i) },
-          group_dms: data[:unread_group_dms].map { |g| format_group_dm_json(workspace, g) }
+          group_dms: data[:unread_group_dms].map { |g| format_group_dm_json(workspace, g) },
+          threads: threads_json(data[:threads]),
+          activity: activity_json(data[:activity])
         }
+      end
+
+      def threads_json(threads)
+        { unread: threads['has_unreads'] == true, mentions: threads['mention_count'].to_i }
+      end
+
+      # Only the kinds with a count, so a poller can diff it cheaply
+      def activity_json(activity)
+        activity.select { |_kind, count| count.is_a?(Integer) && count.positive? }
       end
 
       def format_group_dm_json(workspace, group_dm)
