@@ -96,6 +96,26 @@ class UnreadCommandTest < Minitest::Test
     assert parsed.key?('dms')
   end
 
+  def test_json_carries_thread_unreads_and_nonzero_activity_counts
+    @mock_client.stub('client.counts', {
+                        'ok' => true, 'channels' => [], 'ims' => [],
+                        'threads' => { 'has_unreads' => true, 'mention_count' => 2 },
+                        'activity_v2' => { 'message_reaction' => 3, 'thread_v2' => 1, 'dm' => 0, 'odd' => 'x' }
+                      })
+    assert_equal 0, execute_with_args(['--json'])
+    parsed = JSON.parse(io_string)
+    assert_equal({ 'unread' => true, 'mentions' => 2 }, parsed['threads'])
+    assert_equal({ 'message_reaction' => 3, 'thread_v2' => 1 }, parsed['activity'])
+  end
+
+  def test_json_without_threads_or_activity_says_none
+    stub_unread_channel
+    assert_equal 0, execute_with_args(['--json'])
+    parsed = JSON.parse(io_string)
+    assert_equal({ 'unread' => false, 'mentions' => 0 }, parsed['threads'])
+    assert_equal({}, parsed['activity'])
+  end
+
   def test_show_with_named_group_dm
     stub_unread_group_dm('name' => 'ifams review', 'properties' => { 'has_custom_mpdm_name' => true })
     assert_equal 0, execute_with_args([])
@@ -163,7 +183,7 @@ class UnreadCommandTest < Minitest::Test
     stub_unread_channel
     assert_equal 0, execute_with_args(['--json'])
     parsed = JSON.parse(io_string)
-    assert_equal %w[channels dms group_dms], parsed.keys.sort
+    assert_equal %w[activity channels dms group_dms threads], parsed.keys.sort
     refute_includes io_string, 'test'
   end
 
@@ -172,15 +192,15 @@ class UnreadCommandTest < Minitest::Test
     assert_equal 0, execute_with_args(['--json'])
     parsed = JSON.parse(io_string)
     assert_equal %w[other test], parsed.keys.sort
-    assert_equal %w[channels dms group_dms], parsed['test'].keys.sort
-    assert_equal %w[channels dms group_dms], parsed['other'].keys.sort
+    assert_equal %w[activity channels dms group_dms threads], parsed['test'].keys.sort
+    assert_equal %w[activity channels dms group_dms threads], parsed['other'].keys.sort
   end
 
   def test_json_with_workspace_flag_prints_only_that_workspace
     use_two_workspaces
     assert_equal 0, execute_with_args(['--json', '-w', 'other'])
     parsed = JSON.parse(io_string)
-    assert_equal %w[channels dms group_dms], parsed.keys.sort
+    assert_equal %w[activity channels dms group_dms threads], parsed.keys.sort
   end
 
   def test_text_headers_only_with_multiple_workspaces
