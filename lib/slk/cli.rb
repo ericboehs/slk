@@ -10,6 +10,8 @@ module Slk
       'dnd' => Commands::Dnd,
       'messages' => Commands::Messages,
       'thread' => Commands::Thread,
+      'send' => Commands::Send,
+      'react' => Commands::React,
       'unread' => Commands::Unread,
       'catchup' => Commands::Catchup,
       'activity' => Commands::Activity,

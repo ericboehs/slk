@@ -96,6 +96,14 @@ module Slk
       Api::Team.new(@api_client, workspace(workspace_name))
     end
 
+    def chat_api(workspace_name = nil)
+      Api::Chat.new(@api_client, workspace(workspace_name))
+    end
+
+    def reactions_api(workspace_name = nil)
+      Api::Reactions.new(@api_client, workspace(workspace_name))
+    end
+
     def profile_resolver(workspace_name = nil, refresh: false)
       ws = workspace(workspace_name)
       resolver = Services::ProfileResolver.new(

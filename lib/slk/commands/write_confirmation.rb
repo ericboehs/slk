@@ -1,0 +1,55 @@
+# frozen_string_literal: true
+
+module Slk
+  module Commands
+    # Confirmation prompt shared by mutating commands (send, react).
+    # Without a terminal there is nobody to ask, so the caller must pass --yes.
+    module WriteConfirmation
+      private
+
+      def ensure_can_confirm!(refusal, input: $stdin)
+        return if @options[:yes] || input.tty?
+
+        raise UsageError, refusal
+      end
+
+      def confirm_write?(question, refusal:, input: $stdin)
+        return true if @options[:yes]
+
+        ensure_can_confirm!(refusal, input: input)
+        output.print("#{question} [y/N] ")
+        input.gets.to_s.strip.downcase.start_with?('y')
+      end
+
+      def reject_all_workspaces!(command_name)
+        return unless @options[:all]
+
+        raise UsageError, "--all cannot be used with `slk #{command_name}`; specify a single workspace."
+      end
+
+      def workspace_for_resolution
+        return runner.workspace(@options[:workspace]) if @options[:workspace]
+
+        runner.workspace
+      rescue ConfigError
+        nil
+      end
+
+      def channel_display(workspace, channel_id, raw_target)
+        cached = cache_store.get_channel_name(workspace.name, channel_id)
+        return "##{cached} (#{channel_id})" if cached
+        return "#{raw_target} (#{channel_id})" if friendly_raw_target?(raw_target, channel_id)
+
+        channel_id
+      end
+
+      def friendly_raw_target?(raw_target, channel_id)
+        raw_target && !raw_target.include?('slack.com') && raw_target != channel_id
+      end
+
+      def target_resolver
+        @target_resolver ||= Services::TargetResolver.new(runner: runner, cache_store: cache_store)
+      end
+    end
+  end
+end

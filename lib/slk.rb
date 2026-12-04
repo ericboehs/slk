@@ -163,6 +163,9 @@ module Slk
   # CLI commands implementing user-facing functionality
   module Commands
     autoload :Base, 'slk/commands/base'
+    autoload :WriteConfirmation, 'slk/commands/write_confirmation'
+    autoload :Send, 'slk/commands/send'
+    autoload :React, 'slk/commands/react'
     autoload :Status, 'slk/commands/status'
     autoload :Presence, 'slk/commands/presence'
     autoload :Dnd, 'slk/commands/dnd'
@@ -203,6 +206,8 @@ module Slk
     autoload :CustomStatus, 'slk/api/custom_status'
     autoload :Team, 'slk/api/team'
     autoload :Huddles, 'slk/api/huddles'
+    autoload :Chat, 'slk/api/chat'
+    autoload :Reactions, 'slk/api/reactions'
   end
 
   # Utility classes for paths, parsing, and helpers
