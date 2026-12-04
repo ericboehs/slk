@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `slk unread --json` adds `threads` (`{"unread": bool, "mentions": n}`, from `client.counts`) and `activity` (the activity-feed kinds with an unread count, such as `message_reaction`, `thread_v2` or `bot_dm_bundle`). A poller can watch this one cheap call and fetch `slk activity` or messages only when something changed.
 
+### Fixed
+
+- `slk unread` shows a channel's name, not its ID, when the channel isn't in the cache yet, as with one you were added to since slk last listed channels. The name is looked up with `conversations.info` and cached, so each channel costs one lookup. `slk unread --json` includes the looked-up `name` too. A channel whose lookup fails still shows its ID.
+
 ## [0.16.0] - 2026-10-29
 
 ### Added

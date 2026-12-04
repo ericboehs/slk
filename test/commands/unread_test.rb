@@ -88,6 +88,44 @@ class UnreadCommandTest < Minitest::Test
     assert_includes io_string, '@'
   end
 
+  def test_unread_channel_missing_from_cache_is_looked_up_and_cached
+    stub_unread_channel
+    @mock_client.stub('conversations.info', { 'ok' => true, 'channel' => { 'id' => 'C1', 'name' => 'platform' } })
+    assert_equal 0, execute_with_args([])
+    assert_includes io_string, '#platform (showing last'
+    refute_includes io_string, '#C1 '
+    assert_equal 'platform', runner.cache_store.get_channel_name('test', 'C1')
+  end
+
+  def test_cached_channel_name_skips_the_lookup
+    stub_unread_channel
+    runner.cache_store.set_channel('test', 'general', 'C1')
+    assert_equal 0, execute_with_args([])
+    assert_includes io_string, '#general (showing last'
+    refute(@mock_client.calls.any? { |c| c[:method] == 'conversations.info' })
+  end
+
+  def test_failed_channel_lookup_falls_back_to_the_id
+    stub_unread_channel
+    @mock_client.stub('conversations.info', { 'ok' => false, 'error' => 'channel_not_found' })
+    assert_equal 0, execute_with_args([])
+    assert_includes io_string, '#C1 (showing last'
+  end
+
+  def test_json_channel_name_is_looked_up_when_not_cached
+    stub_unread_channel
+    @mock_client.stub('conversations.info', { 'ok' => true, 'channel' => { 'id' => 'C1', 'name' => 'platform' } })
+    assert_equal 0, execute_with_args(['--json'])
+    assert_equal 'platform', JSON.parse(io_string)['channels'].first['name']
+  end
+
+  def test_json_omits_name_when_lookup_fails
+    stub_unread_channel
+    @mock_client.stub('conversations.info', { 'ok' => false, 'error' => 'channel_not_found' })
+    assert_equal 0, execute_with_args(['--json'])
+    refute JSON.parse(io_string)['channels'].first.key?('name')
+  end
+
   def test_json_output
     stub_unread_channel
     assert_equal 0, execute_with_args(['--json'])
