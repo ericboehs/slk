@@ -146,6 +146,26 @@ class UnreadCommandTest < Minitest::Test
     assert_equal({ 'message_reaction' => 3, 'thread_v2' => 1 }, parsed['activity'])
   end
 
+  def test_json_gives_each_conversations_latest_and_last_read
+    @mock_client.stub('client.counts', {
+                        'ok' => true,
+                        'ims' => [{ 'id' => 'D1', 'has_unreads' => true, 'mention_count' => 1,
+                                    'latest' => '1700000002.000200', 'last_read' => '1700000001.000100' }],
+                        'mpims' => [{ 'id' => 'G1', 'has_unreads' => true, 'mention_count' => 0,
+                                      'latest' => '1700000003.000300', 'last_read' => '' }],
+                        'channels' => [{ 'id' => 'C1', 'has_unreads' => true, 'mention_count' => 0,
+                                         'latest' => '1700000004.000400', 'last_read' => '1700000000.000000' }]
+                      })
+    assert_equal 0, execute_with_args(['--json'])
+    parsed = JSON.parse(io_string)
+    dm = parsed['dms'].first
+    assert_equal ['1700000002.000200', '1700000001.000100'], dm.values_at('latest', 'last_read')
+    group = parsed['group_dms'].first
+    assert_equal '1700000003.000300', group['latest']
+    refute group.key?('last_read'), 'an empty read marker is left out'
+    assert_equal '1700000004.000400', parsed['channels'].first['latest']
+  end
+
   def test_json_without_threads_or_activity_says_none
     stub_unread_channel
     assert_equal 0, execute_with_args(['--json'])
@@ -184,7 +204,7 @@ class UnreadCommandTest < Minitest::Test
     stub_unread_group_dm('name' => 'ifams review')
     assert_equal 0, execute_with_args(['--json'])
     group_dms = JSON.parse(io_string)['group_dms']
-    assert_equal [{ 'id' => 'C0C8TMPUV3P', 'mentions' => 2, 'label' => '#ifams review' }], group_dms
+    assert_equal [{ 'id' => 'C0C8TMPUV3P', 'mentions' => 2, 'label' => '#ifams review', 'latest' => '1.0' }], group_dms
   end
 
   def test_dm_only_does_not_claim_no_unread_messages
@@ -222,7 +242,7 @@ class UnreadCommandTest < Minitest::Test
     assert_equal 0, execute_with_args(['--json'])
     parsed = JSON.parse(io_string)
     assert_equal %w[activity channels dms group_dms threads], parsed.keys.sort
-    refute_includes io_string, 'test'
+    refute_includes io_string, '"test"'
   end
 
   def test_json_multiple_workspaces_keyed_by_name
