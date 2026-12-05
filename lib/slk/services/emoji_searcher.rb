@@ -62,8 +62,8 @@ module Slk
         gemoji_path = File.join(@cache_dir, 'gemoji.json')
         return nil unless File.exist?(gemoji_path)
 
-        JSON.parse(File.read(gemoji_path))
-      rescue JSON::ParserError
+        JSON.parse(File.read(gemoji_path, encoding: Encoding::UTF_8))
+      rescue JSON::ParserError, Encoding::InvalidByteSequenceError
         @on_debug&.call('Standard emoji cache corrupted, skipping')
         nil
       end

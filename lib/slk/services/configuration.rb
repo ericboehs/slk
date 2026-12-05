@@ -60,15 +60,15 @@ module Slk
       def load_config
         return {} unless File.exist?(config_file)
 
-        JSON.parse(File.read(config_file))
-      rescue JSON::ParserError => e
+        JSON.parse(File.read(config_file, encoding: Encoding::UTF_8))
+      rescue JSON::ParserError, Encoding::InvalidByteSequenceError => e
         @on_warning&.call("Config file #{config_file} is corrupted (#{e.message}). Using defaults.")
         {}
       end
 
       def save_config
         @paths.ensure_config_dir
-        File.write(config_file, JSON.pretty_generate(data))
+        File.write(config_file, JSON.pretty_generate(data), encoding: Encoding::UTF_8)
       end
     end
   end

@@ -42,6 +42,20 @@ module Slk
       )
     end
 
+    # Run a block as if the process had started under a non-UTF-8 locale, so
+    # a file read that relies on Encoding.default_external fails loudly.
+    def with_default_external(encoding)
+      previous = Encoding.default_external
+      $VERBOSE = nil # Ruby warns whenever default_external is assigned
+      Encoding.default_external = encoding
+      $VERBOSE = true
+      yield
+    ensure
+      $VERBOSE = nil
+      Encoding.default_external = previous
+      $VERBOSE = true
+    end
+
     # Create a temporary config directory
     def with_temp_config
       Dir.mktmpdir('slk-test') do |dir|

@@ -125,8 +125,8 @@ module Slk
         cache_path = gemoji_cache_path
         return nil unless File.exist?(cache_path)
 
-        JSON.parse(File.read(cache_path))
-      rescue JSON::ParserError => e
+        JSON.parse(File.read(cache_path, encoding: Encoding::UTF_8))
+      rescue JSON::ParserError, Encoding::InvalidByteSequenceError => e
         @on_debug&.call("Failed to load gemoji cache: #{e.message}")
         nil
       rescue Errno::ENOENT

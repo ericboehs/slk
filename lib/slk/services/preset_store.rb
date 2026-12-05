@@ -94,15 +94,15 @@ module Slk
       def load_presets
         return {} unless File.exist?(presets_file)
 
-        JSON.parse(File.read(presets_file))
-      rescue JSON::ParserError => e
+        JSON.parse(File.read(presets_file, encoding: Encoding::UTF_8))
+      rescue JSON::ParserError, Encoding::InvalidByteSequenceError => e
         @on_warning&.call("Presets file #{presets_file} is corrupted (#{e.message}). Using defaults.")
         {}
       end
 
       def save_presets(presets)
         @paths.ensure_config_dir
-        File.write(presets_file, JSON.pretty_generate(presets))
+        File.write(presets_file, JSON.pretty_generate(presets), encoding: Encoding::UTF_8)
       end
 
       def presets_file

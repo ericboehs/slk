@@ -62,6 +62,17 @@ class PresetStoreTest < Minitest::Test
     end
   end
 
+  def test_reads_presets_as_utf8_regardless_of_locale
+    with_temp_config do
+      store = Slk::Services::PresetStore.new
+      store.add(Slk::Models::Preset.new(name: 'cafe', text: 'Café ☕', emoji: ':coffee:', duration: '30m'))
+
+      preset = with_default_external(Encoding::US_ASCII) { Slk::Services::PresetStore.new.get('cafe') }
+
+      assert_equal 'Café ☕', preset.text
+    end
+  end
+
   def test_add_persists_new_preset
     with_temp_config do
       store = Slk::Services::PresetStore.new

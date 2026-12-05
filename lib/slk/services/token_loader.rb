@@ -71,11 +71,11 @@ module Slk
       end
 
       def parse_plain_file
-        content = File.read(plain_tokens_file)
+        content = File.read(plain_tokens_file, encoding: Encoding::UTF_8)
         JSON.parse(content)
       rescue Errno::ENOENT
         raise TokenStoreError, "Tokens file disappeared unexpectedly: #{plain_tokens_file}"
-      rescue JSON::ParserError => e
+      rescue JSON::ParserError, Encoding::InvalidByteSequenceError => e
         raise TokenStoreError, "Tokens file #{plain_tokens_file} is corrupted: #{e.message}"
       end
     end

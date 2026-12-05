@@ -36,6 +36,14 @@ class EmojiSearcherTest < Minitest::Test
     assert_empty results.fetch('standard', [])
   end
 
+  def test_search_reads_gemoji_as_utf8_regardless_of_locale
+    write_gemoji('parrot' => "\u{1F99C}")
+
+    results = with_default_external(Encoding::US_ASCII) { searcher.search('parrot') }
+
+    assert_equal "\u{1F99C}", results.fetch('standard').first[:char]
+  end
+
   def test_search_handles_corrupted_gemoji_json
     File.write(File.join(@cache_dir, 'gemoji.json'), '{not valid')
     debug = []

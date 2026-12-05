@@ -110,9 +110,9 @@ module Slk
       end
 
       def display_gemoji_status(gemoji_path)
-        gemoji = JSON.parse(File.read(gemoji_path))
+        gemoji = JSON.parse(File.read(gemoji_path, encoding: Encoding::UTF_8))
         puts "Standard emoji database: #{gemoji.size} emojis"
-      rescue JSON::ParserError
+      rescue JSON::ParserError, Encoding::InvalidByteSequenceError
         puts "Standard emoji database: #{output.yellow('corrupted')}"
         puts "  Run 'slk emoji sync-standard' to re-download"
       end

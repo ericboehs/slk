@@ -70,7 +70,7 @@ module Slk
         emoji_data = JSON.parse(body)
         emoji_map = extract_emoji_aliases(emoji_data)
         { data: emoji_map }
-      rescue JSON::ParserError => e
+      rescue JSON::ParserError, Encoding::InvalidByteSequenceError => e
         { error: "Failed to parse emoji data: #{e.message}" }
       end
 
@@ -87,7 +87,7 @@ module Slk
 
       def save_to_cache(emoji_map)
         FileUtils.mkdir_p(@cache_dir)
-        File.write(emoji_json_path, JSON.pretty_generate(emoji_map))
+        File.write(emoji_json_path, JSON.pretty_generate(emoji_map), encoding: Encoding::UTF_8)
         { success: true }
       rescue SystemCallError => e
         { error: "File system error: #{e.message}" }

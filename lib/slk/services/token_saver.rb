@@ -60,7 +60,7 @@ module Slk
 
       def save_plaintext(tokens)
         temp_file = "#{plain_tokens_file}.tmp"
-        File.write(temp_file, JSON.pretty_generate(tokens))
+        File.write(temp_file, JSON.pretty_generate(tokens), encoding: Encoding::UTF_8)
         restrict_file_permissions(temp_file)
         FileUtils.mv(temp_file, plain_tokens_file)
       rescue *FILE_ERRORS => e

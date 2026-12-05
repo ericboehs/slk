@@ -28,6 +28,15 @@ class ConfigurationTest < Minitest::Test
     assert_equal '/path/to/key', config.ssh_key
   end
 
+  def test_reads_config_as_utf8_regardless_of_locale
+    write_config('primary_workspace' => 'acmé')
+    config = Slk::Services::Configuration.new(paths: @paths)
+
+    workspace = with_default_external(Encoding::US_ASCII) { config.primary_workspace }
+
+    assert_equal 'acmé', workspace
+  end
+
   def test_primary_workspace_setter
     config = Slk::Services::Configuration.new(paths: @paths)
 

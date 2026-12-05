@@ -110,6 +110,24 @@ class EmojiReplacerTest < Minitest::Test
     end
   end
 
+  def test_loads_gemoji_cache_as_utf8_regardless_of_locale
+    Dir.mktmpdir do |dir|
+      old_xdg = ENV.fetch('XDG_CACHE_HOME', nil)
+      ENV['XDG_CACHE_HOME'] = dir
+      cache_path = File.join(dir, 'slk', 'gemoji.json')
+      FileUtils.mkdir_p(File.dirname(cache_path))
+      File.write(cache_path, JSON.dump({ 'custom_thing' => "\u{1F389}" }), encoding: Encoding::UTF_8)
+
+      emoji = with_default_external(Encoding::US_ASCII) do
+        Slk::Formatters::EmojiReplacer.new.lookup_emoji('custom_thing')
+      end
+
+      assert_equal "\u{1F389}", emoji
+    ensure
+      ENV['XDG_CACHE_HOME'] = old_xdg
+    end
+  end
+
   def test_loads_gemoji_cache_handles_corrupted_json
     Dir.mktmpdir do |dir|
       old_xdg = ENV.fetch('XDG_CACHE_HOME', nil)
