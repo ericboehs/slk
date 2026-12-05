@@ -41,7 +41,7 @@ module Slk
       def help_text
         help = Support::HelpFormatter.new('slk avatar [user...] [options]')
         help.description('Cache a Slack user avatar and print the local file path.')
-        help.note('TARGET is a user ID (U..., W..., B...), @handle, or name, resolved')
+        help.note('TARGET is a user ID (U..., W...), @handle, or name, resolved')
         help.note('the same way as `slk who`. No target means you.')
         help.note("The image is kept in #{Support::XdgPaths.new.cache_dir}/images/.")
         add_options_section(help)
@@ -86,8 +86,7 @@ module Slk
       end
 
       def entry_for(user_id)
-        cached = avatar_cache.cached_path(user_id)
-        path = avatar_cache.fetch(workspace, user_id, refresh: @options[:refresh])
+        path, cached = avatar_cache.fetch_entry(workspace, user_id, refresh: @options[:refresh])
         return { user_id: user_id } unless path
 
         entry_payload(user_id, path, cached)
@@ -98,7 +97,7 @@ module Slk
 
       def entry_payload(user_id, path, cached)
         {
-          user_id: user_id, path: path, cached: !cached.nil?,
+          user_id: user_id, path: path, cached: cached,
           mime: avatar_cache.mime_type(path), bytes: File.size(path),
           data_uri: @options[:data_uri] ? avatar_cache.data_uri(path) : nil
         }

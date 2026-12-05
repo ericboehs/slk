@@ -4,7 +4,8 @@ require 'test_helper'
 
 class AvatarCommandTest < Minitest::Test
   USER_ID = 'U0123ABCDEF'
-  OTHER_ID = 'U0123EFGHIJ'
+  OTHER_ID = 'U0456GHIJKL'
+  PUBLIC_IP = '93.184.216.34'
 
   def setup
     @mock_client = MockApiClient.new
@@ -125,6 +126,31 @@ class AvatarCommandTest < Minitest::Test
     end
   end
 
+  def test_refresh_reports_the_avatar_as_not_cached
+    with_temp_config do |dir|
+      stub_avatar_profiles
+      stub_http(http_success('NEW'))
+      write_avatar(dir, "#{USER_ID}.png", 'OLD')
+
+      assert_equal 0, run_command([USER_ID, '--refresh', '--json'])
+      assert_equal false, JSON.parse(@io.string)['cached']
+    end
+  end
+
+  def test_a_failed_refresh_reports_the_kept_copy_as_cached
+    with_temp_config do |dir|
+      stub_avatar_profiles
+      stub_http(http_failure)
+      write_avatar(dir, "#{USER_ID}.png", 'OLD')
+
+      assert_equal 0, run_command([USER_ID, '--refresh', '--json'])
+      json = JSON.parse(@io.string)
+
+      assert_equal true, json['cached']
+      assert_equal 'OLD', File.binread(json['path'])
+    end
+  end
+
   def test_resolves_an_handle_through_the_user_cache
     with_temp_config do
       @cache_store.set_user('test', USER_ID, 'alex', persist: false)
@@ -205,7 +231,16 @@ class AvatarCommandTest < Minitest::Test
 
   def run_command(args)
     reset_output
-    build_command(args).execute
+    command = build_command(args)
+    return command.execute unless @http
+
+    Addrinfo.stub(:getaddrinfo, ->(_host, *_args) { [addrinfo(PUBLIC_IP)] }) do
+      Net::HTTP.stub(:new, StubHTTP.new(@http)) { command.execute }
+    end
+  end
+
+  def addrinfo(ip)
+    Addrinfo.new(Socket.sockaddr_in(0, ip))
   end
 
   def build_command(args)
@@ -255,24 +290,24 @@ class AvatarCommandTest < Minitest::Test
 
   def http_success(body, content_type: 'image/png')
     response = Net::HTTPSuccess.allocate
-    response.instance_variable_set(:@body, body)
-    response.instance_variable_set(:@read, true)
     response.instance_variable_set(:@header, { 'content-type' => [content_type] })
+    chunks = body.scan(/.{1,1024}/m)
+    response.define_singleton_method(:read_body) do |&block|
+      chunks.each { |chunk| block.call(chunk) }
+      body
+    end
     response
   end
 
-  # Installs the stub for the rest of the test; teardown puts Net::HTTP back.
-  def stub_http(response)
-    @original_http_new ||= Net::HTTP.method(:new)
-    Net::HTTP.define_singleton_method(:new) { |*_args| StubHTTP.new(response) }
-    yield if block_given?
+  def http_failure
+    response = Net::HTTPResponse::CODE_TO_OBJ['500'].allocate
+    response.instance_variable_set(:@header, {})
+    response
   end
 
-  def teardown
-    return unless @original_http_new
-
-    Net::HTTP.define_singleton_method(:new, @original_http_new)
-    @original_http_new = nil
+  # The response a stubbed Net::HTTP hands back for the rest of the test.
+  def stub_http(response)
+    @http = response
   end
 
   class StubHTTP
@@ -282,7 +317,10 @@ class AvatarCommandTest < Minitest::Test
       @response = response
     end
 
-    def request(_req) = @response
+    def request(_req)
+      block_given? ? yield(@response) : @response
+    end
+
     def use_ssl? = true
     def start = self
     def started? = true
