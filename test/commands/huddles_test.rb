@@ -16,7 +16,7 @@ class HuddlesCommandTest < Minitest::Test
     assert_includes io_string, '#dev'
     assert_includes io_string, '  Ada Lovelace'
     assert_includes io_string, '  Grace Hopper'
-    assert_includes io_string, 'Alex Teal, Jason Byrne'
+    assert_includes io_string, 'Alice Smith, Bob Jones'
     assert_includes io_string, 'channel unknown'
     refute_includes io_string, 'Pat Away'
   end
@@ -61,7 +61,7 @@ class HuddlesCommandTest < Minitest::Test
     assert_equal '#dev', calls.first['channel']
     assert_equal(%w[U1 U2], calls.first['participants'].map { |person| person['id'] })
     assert_nil calls.last['channel_id']
-    assert_equal(%w[UD89FFGNP U0123GHIJKL], calls.last['participants'].map { |person| person['id'] })
+    assert_equal(%w[U0123ABCDEF U0123GHIJKL], calls.last['participants'].map { |person| person['id'] })
   end
 
   def test_empty_roster
@@ -157,8 +157,8 @@ class HuddlesCommandTest < Minitest::Test
     [
       member('U1', 'Ada Lovelace', call_id: 'R1', channel_id: 'C1'),
       member('U2', 'Grace Hopper', call_id: 'R1', channel_id: 'C1'),
-      member('UD89FFGNP', 'Alex Teal', call_id: 'R0'),
-      member('U0123GHIJKL', 'Jason Byrne', call_id: 'R0'),
+      member('U0123ABCDEF', 'Alice Smith', call_id: 'R0'),
+      member('U0123GHIJKL', 'Bob Jones', call_id: 'R0'),
       member('U4', 'Pat Away', state: 'available_for_huddle', call_id: 'R9')
     ]
   end
