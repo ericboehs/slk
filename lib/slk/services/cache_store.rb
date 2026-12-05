@@ -77,7 +77,7 @@ module Slk
 
         @paths.ensure_cache_dir
         file = user_cache_file(workspace_name)
-        File.write(file, JSON.pretty_generate(@user_cache[workspace_name]))
+        File.write(file, JSON.pretty_generate(@user_cache[workspace_name]), encoding: Encoding::UTF_8)
       end
 
       def populate_user_cache(workspace_name, users)
@@ -218,8 +218,8 @@ module Slk
       def load_cache_file(file, cache_type, workspace_name)
         return {} unless File.exist?(file)
 
-        JSON.parse(File.read(file))
-      rescue JSON::ParserError => e
+        JSON.parse(File.read(file, encoding: Encoding::UTF_8))
+      rescue JSON::ParserError, Encoding::InvalidByteSequenceError => e
         @on_warning&.call("#{cache_type} cache corrupted for #{workspace_name}: #{e.message}. Cache will be rebuilt.")
         safely_delete_file(file)
         {}
@@ -242,7 +242,7 @@ module Slk
 
         @paths.ensure_cache_dir
         file = channel_cache_file(workspace_name)
-        File.write(file, JSON.pretty_generate(@channel_cache[workspace_name]))
+        File.write(file, JSON.pretty_generate(@channel_cache[workspace_name]), encoding: Encoding::UTF_8)
       end
 
       def user_cache_file(workspace_name)
@@ -258,7 +258,7 @@ module Slk
 
         @paths.ensure_cache_dir
         file = subteam_cache_file(workspace_name)
-        File.write(file, JSON.pretty_generate(@subteam_cache[workspace_name]))
+        File.write(file, JSON.pretty_generate(@subteam_cache[workspace_name]), encoding: Encoding::UTF_8)
       end
 
       def subteam_cache_file(workspace_name)
@@ -279,7 +279,8 @@ module Slk
         return if @meta_cache[workspace_name].nil? || @meta_cache[workspace_name].empty?
 
         @paths.ensure_cache_dir
-        File.write(meta_cache_file(workspace_name), JSON.pretty_generate(@meta_cache[workspace_name]))
+        File.write(meta_cache_file(workspace_name), JSON.pretty_generate(@meta_cache[workspace_name]),
+                   encoding: Encoding::UTF_8)
       end
 
       def log_cache_access(type, workspace, key, result)

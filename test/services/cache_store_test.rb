@@ -686,4 +686,22 @@ class CacheStoreTest < Minitest::Test
       assert_empty Dir.glob("#{dir}/cache/slk/meta-*.json")
     end
   end
+
+  def test_load_user_cache_reads_utf8_under_us_ascii_locale
+    with_temp_config do |dir|
+      cache_dir = "#{dir}/cache/slk"
+      FileUtils.mkdir_p(cache_dir)
+      file = "#{cache_dir}/users-workspace1.json"
+      File.write(file, JSON.generate('U123' => 'Renée Café'), encoding: Encoding::UTF_8)
+
+      previous = Encoding.default_external
+      Encoding.default_external = Encoding::US_ASCII
+      begin
+        store = Slk::Services::CacheStore.new
+        assert_equal 'Renée Café', store.get_user('workspace1', 'U123')
+      ensure
+        Encoding.default_external = previous
+      end
+    end
+  end
 end
