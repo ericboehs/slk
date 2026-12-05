@@ -96,7 +96,7 @@ module Slk
       private
 
       # Unread defaults to every workspace, but -w names one: let it win, or
-      # `slk unread -w oddball` quietly reports on all of them.
+      # `slk unread -w acme` quietly reports on all of them.
       def target_workspaces
         return [runner.workspace(@options[:workspace])] if @options[:workspace]
 

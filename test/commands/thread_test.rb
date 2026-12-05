@@ -189,13 +189,13 @@ class ThreadCommandTest < Minitest::Test
   def test_subscribe_names_a_group_dm_by_its_name
     stub_parent_lookup
     @mock_client.stub('conversations.info', {
-                        'ok' => true, 'channel' => { 'id' => 'C123', 'is_mpim' => true, 'name' => 'ifams review' }
+                        'ok' => true, 'channel' => { 'id' => 'C123', 'is_mpim' => true, 'name' => 'project alpha' }
                       })
     command = build_command(['subscribe', 'https://test.slack.com/archives/C123/p1234000001000000'])
     stub_target_resolver(command, msg_ts: '1234.0001')
 
     assert_equal 0, command.execute
-    assert_includes @io.string, 'Subscribed to thread 1234.0001 in #ifams review'
+    assert_includes @io.string, 'Subscribed to thread 1234.0001 in #project alpha'
   end
 
   def test_subscribe_uses_thread_ts_from_reply_url

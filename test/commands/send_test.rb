@@ -12,7 +12,7 @@ class SendCommandTest < Minitest::Test
     @err = StringIO.new
     @output = Slk::Formatters::Output.new(io: @io, err: @err, color: false)
     @mock_client = MockApiClient.new
-    @workspace = Slk::Models::Workspace.new(name: 'oddball', token: 'xoxc-test', cookie: 'xoxd-test')
+    @workspace = Slk::Models::Workspace.new(name: 'acme', token: 'xoxc-test', cookie: 'xoxd-test')
   end
 
   def test_help_prints_usage
@@ -41,25 +41,25 @@ class SendCommandTest < Minitest::Test
   end
 
   def test_dry_run_previews_without_calling_api
-    @cache_channels = { 'C123' => 'eert-dev' }
-    cmd = build_command(['#eert-dev', 'Deploying now', '--dry-run'])
+    @cache_channels = { 'C123' => 'dev' }
+    cmd = build_command(['#dev', 'Deploying now', '--dry-run'])
 
     assert_equal 0, cmd.execute
     assert_empty @mock_client.calls
-    assert_includes @io.string, 'Workspace: oddball'
-    assert_includes @io.string, '#eert-dev (C123)'
+    assert_includes @io.string, 'Workspace: acme'
+    assert_includes @io.string, '#dev (C123)'
     assert_includes @io.string, 'Deploying now'
     assert_includes @io.string, 'dry run'
   end
 
   def test_dry_run_json_outputs_structured_preview
-    cmd = build_command(['https://oddball.slack.com/archives/C123/p1764878120441900', 'On it', '--dry-run', '--json'])
+    cmd = build_command(['https://acme.slack.com/archives/C123/p1764878120441900', 'On it', '--dry-run', '--json'])
 
     assert_equal 0, cmd.execute
     assert_empty @mock_client.calls
     json = JSON.parse(@io.string)
     assert_equal true, json['dry_run']
-    assert_equal 'oddball', json['workspace']
+    assert_equal 'acme', json['workspace']
     assert_equal 'C123', json['channel_id']
     assert_equal '1764878120.441900', json['thread_ts']
     assert_equal false, json['reply_broadcast']
@@ -72,7 +72,7 @@ class SendCommandTest < Minitest::Test
 
     assert_equal 0, cmd.execute
     assert_includes @io.string, 'Send this message? [y/N]'
-    assert_includes @io.string, 'Sent to oddball/C123'
+    assert_includes @io.string, 'Sent to acme/C123'
     call = @mock_client.calls.find { |c| c[:method] == 'chat.postMessage' }
     assert_equal({ channel: 'C123', text: 'Ship it' }, call[:params])
   end
@@ -87,7 +87,7 @@ class SendCommandTest < Minitest::Test
 
   def test_yes_sends_thread_reply_from_url_with_thread_ts_param
     @mock_client.stub('chat.postMessage', { 'ok' => true, 'ts' => '1764878125.000200' })
-    url = 'https://oddball.slack.com/archives/C123/p1764878121000000?thread_ts=1764878120.441900'
+    url = 'https://acme.slack.com/archives/C123/p1764878121000000?thread_ts=1764878120.441900'
     cmd = build_command([url, 'Reply in thread', '--broadcast', '--yes'])
 
     assert_equal 0, cmd.execute
@@ -100,7 +100,7 @@ class SendCommandTest < Minitest::Test
 
   def test_yes_sends_thread_reply_from_message_permalink_url
     @mock_client.stub('chat.postMessage', { 'ok' => true, 'ts' => '1764878125.000200' })
-    url = 'https://oddball.slack.com/archives/C123/p1764878120441900'
+    url = 'https://acme.slack.com/archives/C123/p1764878120441900'
     cmd = build_command([url, 'Starting thread', '-y', '--json'])
 
     assert_equal 0, cmd.execute
@@ -164,7 +164,7 @@ class SendCommandTest < Minitest::Test
   def test_explicit_workspace_and_friendly_target_preview_with_broadcast
     @mock_client.stub('chat.postMessage', { 'ok' => true, 'ts' => '1764878129.000100' })
     cmd = build_command(
-      ['#uncached', 'Hello', '-w', 'oddball', '-t', '1764878120.441900', '--broadcast', '--dry-run']
+      ['#uncached', 'Hello', '-w', 'acme', '-t', '1764878120.441900', '--broadcast', '--dry-run']
     )
 
     # Stub ChannelLookup via target_resolver so #uncached resolves to C999 without cache

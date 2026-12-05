@@ -10,7 +10,7 @@ class SentCommandTest < Minitest::Test
     @client = SearchClient.new
     @paths = TempPaths.new('slk-sent-test')
     @cache_store = Slk::Services::CacheStore.new(paths: @paths)
-    @workspaces = [mock_workspace('acme'), mock_workspace('dsva')]
+    @workspaces = [mock_workspace('acme'), mock_workspace('beta')]
     @client.response = lambda { |_workspace, _params|
       { 'messages' => { 'matches' => [], 'pagination' => { 'page_count' => 1 } } }
     }
@@ -24,7 +24,7 @@ class SentCommandTest < Minitest::Test
     Date.stub(:today, Date.new(2026, 9, 22)) do
       assert_equal 0, command([]).execute
     end
-    assert_equal(%w[acme dsva], @client.calls.map { |call| call[:workspace] })
+    assert_equal(%w[acme beta], @client.calls.map { |call| call[:workspace] })
     assert(@client.calls.all? { |call| call[:params][:query] == 'from:me on:2026-09-22' })
     assert(@client.calls.all? { |call| call[:params][:sort_dir] == 'asc' })
   end
@@ -43,28 +43,28 @@ class SentCommandTest < Minitest::Test
   end
 
   def test_workspace_option_searches_only_one_workspace
-    assert_equal 0, command(['-w', 'dsva', '--mine', '--json']).execute
-    assert_equal(['dsva'], @client.calls.map { |call| call[:workspace] })
+    assert_equal 0, command(['-w', 'beta', '--mine', '--json']).execute
+    assert_equal(['beta'], @client.calls.map { |call| call[:workspace] })
     assert_equal [], JSON.parse(@io.string)['results']
   end
 
   def test_timeline_sorted_across_workspaces_with_counts_and_json
     stub_matches({ 'acme' => [match('3.0', 'Final', 'C1', 'general'), match('1.0', 'First', 'C1', 'general')],
-                   'dsva' => [match('2.0', 'Middle', 'D2', 'U2', is_im: true)] })
+                   'beta' => [match('2.0', 'Middle', 'D2', 'U2', is_im: true)] })
     assert_equal 0, command(['--mine']).execute
     text = @io.string
     assert_operator text.index('First'), :<, text.index('Middle')
     assert_operator text.index('Middle'), :<, text.index('Final')
     assert_includes text, '[acme] #general: 2'
     assert_includes text, '[acme] #general'
-    assert_includes text, '[dsva]'
+    assert_includes text, '[beta]'
 
     @io.truncate(0)
     @io.rewind
     assert_equal 0, command(['--mine', '--json']).execute
     data = JSON.parse(@io.string)
     assert_equal(%w[First Middle Final], data['results'].map { |row| row['text'] })
-    assert_equal(%w[acme dsva acme], data['results'].map { |row| row['workspace'] })
+    assert_equal(%w[acme beta acme], data['results'].map { |row| row['workspace'] })
     assert_equal 2, data['counts'].find { |row| row['workspace'] == 'acme' }['count']
     dm = data['counts'].find { |row| row['channel_id'] == 'D2' }
     assert_equal 'U2', dm['channel_name']
@@ -78,7 +78,7 @@ class SentCommandTest < Minitest::Test
         { 'ts' => "#{page}.0", 'text' => "page#{page}", 'channel' => { 'id' => 'C1', 'name' => 'general' } }
       ], 'pagination' => { 'page_count' => 2, 'total_count' => 2 } } }
     }
-    assert_equal 0, command(['-w', 'dsva', '--mine', '--json']).execute
+    assert_equal 0, command(['-w', 'beta', '--mine', '--json']).execute
     assert_equal(%w[page1 page2], JSON.parse(@io.string)['results'].map { |row| row['text'] })
     assert_equal([1, 2], @client.calls.map { |call| call[:params][:page] })
   end
@@ -163,22 +163,22 @@ class SentCommandTest < Minitest::Test
   end
 
   def test_named_group_dm_shows_its_name_not_participants
-    sent = match('2.0', 'hello', 'C0C8TMPUV3P', 'ifams review').merge(
+    sent = match('2.0', 'hello', 'C0123ABCDEF', 'project alpha').merge(
       'username' => 'eric.boehs',
-      'channel' => { 'id' => 'C0C8TMPUV3P', 'name' => 'ifams review', 'is_mpim' => true }
+      'channel' => { 'id' => 'C0123ABCDEF', 'name' => 'project alpha', 'is_mpim' => true }
     )
     stub_matches('acme' => [sent])
     @client.stub('conversations.history', { 'messages' => [raw('2.0', 'U1', 'hello')] })
     assert_equal 0, command(['-w', 'acme']).execute
-    assert_match(/^\[acme\] #ifams review$/, @io.string)
+    assert_match(/^\[acme\] #project alpha$/, @io.string)
     refute(@client.calls.any? { |call| call[:method] == 'conversations.info' })
 
     @io.truncate(0)
     @io.rewind
     assert_equal 0, command(['-w', 'acme', '--mine', '--json']).execute
     count = JSON.parse(@io.string)['counts'].first
-    assert_equal 'ifams review', count['channel_name']
-    assert_equal '#ifams review', count['channel_label']
+    assert_equal 'project alpha', count['channel_name']
+    assert_equal '#project alpha', count['channel_label']
   end
 
   def test_group_dm_falls_back_to_readable_handles_without_members_scope
@@ -194,7 +194,7 @@ class SentCommandTest < Minitest::Test
   end
 
   def test_dm_fetches_full_paged_day_and_caps_only_output_not_signal
-    stub_matches('dsva' => [match('12.0', 'my DM', 'D2', 'U2', is_im: true)])
+    stub_matches('beta' => [match('12.0', 'my DM', 'D2', 'U2', is_im: true)])
     @client.stub('conversations.history', lambda { |params|
       if params[:cursor]
         { 'messages' => [raw('11.0', 'U2', 'before mine')], 'has_more' => false }
@@ -203,7 +203,7 @@ class SentCommandTest < Minitest::Test
           'has_more' => true, 'response_metadata' => { 'next_cursor' => 'p2' } }
       end
     })
-    assert_equal 0, command(['-w', 'dsva', '--json', '--max', '2']).execute
+    assert_equal 0, command(['-w', 'beta', '--json', '--max', '2']).execute
     data = JSON.parse(@io.string)
     assert_equal 1, data['conversations'].size
     conversation = data['conversations'].first
@@ -423,9 +423,9 @@ class SentCommandTest < Minitest::Test
   end
 
   def test_cursor_without_progress_is_an_error_not_truncated_json
-    stub_matches('dsva' => [match('12.0', 'my DM', 'D2', 'U2', is_im: true)])
+    stub_matches('beta' => [match('12.0', 'my DM', 'D2', 'U2', is_im: true)])
     @client.stub('conversations.history', { 'messages' => [raw('12.0', 'U1', 'my DM')], 'has_more' => true })
-    assert_equal 1, command(['-w', 'dsva', '--json']).execute
+    assert_equal 1, command(['-w', 'beta', '--json']).execute
     assert_empty @io.string
     assert_includes @err.string, 'has_more without a new cursor'
   end
@@ -550,12 +550,12 @@ class SentCommandTest < Minitest::Test
   end
 
   def test_max_text_notes_dropped_messages
-    stub_matches('dsva' => [match('12.0', 'my DM', 'D2', 'U2', is_im: true)])
+    stub_matches('beta' => [match('12.0', 'my DM', 'D2', 'U2', is_im: true)])
     @client.stub('conversations.history', {
                    'messages' => [raw('12.0', 'U1', 'my DM'), raw('11.0', 'U2', 'earlier reply'),
                                   raw('10.0', 'U2', 'earlier parent')]
                  })
-    assert_equal 0, command(['-w', 'dsva', '--max', '2']).execute
+    assert_equal 0, command(['-w', 'beta', '--max', '2']).execute
     refute_includes @io.string, '• you had the last word'
     assert_includes @io.string, '(1 older messages omitted by --max)'
     refute_includes @io.string, 'earlier parent'
@@ -1189,13 +1189,13 @@ class SentCommandTest < Minitest::Test
   end
 
   def test_all_and_workspace_cannot_be_combined
-    assert_raises(Slk::UsageError) { command(['--all', '-w', 'dsva']).execute }
+    assert_raises(Slk::UsageError) { command(['--all', '-w', 'beta']).execute }
     assert_empty @client.calls
   end
 
   def test_api_failure_does_not_emit_partial_json
     @client.response = lambda { |workspace, _params|
-      raise Slk::ApiError, 'ratelimited' if workspace.name == 'dsva'
+      raise Slk::ApiError, 'ratelimited' if workspace.name == 'beta'
 
       { 'messages' => { 'matches' => [match('1.0', 'Partial', 'C1', 'general')],
                         'pagination' => { 'page_count' => 1 } } }

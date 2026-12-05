@@ -62,7 +62,7 @@ $ slk status
 work
   :computer: Working [away] [dnd until 3:00pm]
   Scheduled:
-    :paw_prints: Vet Appt (Mon Aug 3 1:30pm -> 3:30pm)
+    :paw_prints: Dentist Appt (Mon Aug 3 1:30pm -> 3:30pm)
 side-project
   (no status set)
 ```
@@ -95,11 +95,11 @@ slk status -w work --json --no-scheduled |
 Statuses can also be scheduled to turn on later (Slack allows up to 5 at a time):
 
 ```bash
-slk status schedule "Vet Appt" :paw_prints: 1:30p-3:30p       # Bare times; rolls to tomorrow if past
+slk status schedule "Dentist Appt" :paw_prints: 1:30p-3:30p       # Bare times; rolls to tomorrow if past
 slk status schedule "OOO" :palm_tree: 2026-08-04 9:00-17:00   # Explicit date
 slk status schedule "Heads down" :no_bell: 11p-1a --with-dnd  # Overnight, pausing notifications
 slk status scheduled                                          # List pending (all workspaces)
-slk status unschedule CS0BMQDDGWTU                            # Cancel one (finds the owning workspace)
+slk status unschedule CS0123ABCDEF                            # Cancel one (finds the owning workspace)
 ```
 
 A single am/pm carries across the range, so `1-3p` is 1pm to 3pm — unless that
@@ -184,10 +184,10 @@ Use `--show-messages` (or `-m`) to preview the actual message content for each a
 slk unread                # Show unread counts
 slk unread clear          # Mark all as read
 slk unread clear general  # Mark channel as read
-slk unread clear "#ifams review"  # Named group DMs work by name too
+slk unread clear "#project alpha"  # Named group DMs work by name too
 ```
 
-Unread DMs, group DMs, channels, and threads are all listed. A named group DM shows under its name (`#ifams review`); others show the people in them.
+Unread DMs, group DMs, channels, and threads are all listed. A named group DM shows under its name (`#project alpha`); others show the people in them.
 
 ### Catchup (Interactive Triage)
 
@@ -228,7 +228,7 @@ slk cache clear           # Clear all caches
 ```bash
 slk avatar                      # Your own avatar
 slk avatar @alex                # Someone else's, by handle or name
-slk avatar U04NLHAKX6V --json   # Path, mime type, and size
+slk avatar U0123ABCDEF --json   # Path, mime type, and size
 slk avatar @alex --data-uri     # Inline image data, for a widget
 slk avatar @alex --refresh      # Download again
 ```

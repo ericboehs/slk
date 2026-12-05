@@ -5,10 +5,10 @@ require 'test_helper'
 class HuddleFetchTest < Minitest::Test
   def test_one_workspace_uses_the_shared_client
     parent = RecordingClient.new
-    oddball = workspace('oddball', [member('U1', 'Ada', call_id: 'R1')])
-    reports = fetch(parent, [oddball])
+    acme = workspace('acme', [member('U1', 'Ada', call_id: 'R1')])
+    reports = fetch(parent, [acme])
 
-    assert_equal ['oddball'], reports.map(&:workspace)
+    assert_equal ['acme'], reports.map(&:workspace)
     names = reports.first.huddles.flat_map { |huddle| huddle.participants.map(&:name) }
     assert_equal ['Ada'], names
     assert_empty parent.children
@@ -18,12 +18,12 @@ class HuddleFetchTest < Minitest::Test
   def test_several_workspaces_each_get_a_connection_and_keep_order
     parent = RecordingClient.new
     workspaces = [
-      workspace('oddball', [member('U1', 'Ada', call_id: 'R1'), member('U2', 'Pat', state: 'default_unset')]),
-      workspace('dsva', [member('U9', 'Quinn', call_id: 'R9')])
+      workspace('acme', [member('U1', 'Ada', call_id: 'R1'), member('U2', 'Pat', state: 'default_unset')]),
+      workspace('beta', [member('U9', 'Quinn', call_id: 'R9')])
     ]
     reports = fetch(parent, workspaces)
 
-    assert_equal %w[oddball dsva], reports.map(&:workspace)
+    assert_equal %w[acme beta], reports.map(&:workspace)
     names = reports.first.huddles.flat_map { |huddle| huddle.participants.map(&:name) }
     assert_equal ['Ada'], names
     assert_equal 2, parent.children.size
@@ -33,7 +33,7 @@ class HuddleFetchTest < Minitest::Test
 
   def test_a_failed_workspace_still_closes_its_connection
     parent = RecordingClient.new
-    workspaces = [workspace('oddball', []), workspace('dsva', [], error: 'missing_scope')]
+    workspaces = [workspace('acme', []), workspace('beta', [], error: 'missing_scope')]
 
     error = assert_raises(Slk::ApiError) { fetch(parent, workspaces) }
 
@@ -44,11 +44,11 @@ class HuddleFetchTest < Minitest::Test
   def test_room_lookup_adds_channel_and_slack_connect_guests
     parent = RecordingClient.new
     rooms = { 'R1' => { 'channels' => ['C1'], 'participants' => %w[U1 UX] } }
-    oddball = workspace('oddball', [member('U1', 'Ada', call_id: 'R1')], rooms: rooms)
-    huddle = fetch(parent, [oddball]).first.huddles.first
+    acme = workspace('acme', [member('U1', 'Ada', call_id: 'R1')], rooms: rooms)
+    huddle = fetch(parent, [acme]).first.huddles.first
 
     assert_equal 'C1', huddle.channel_id
-    assert_equal '#eert', huddle.channel
+    assert_equal '#dev', huddle.channel
     assert_equal %w[Ada Guest], huddle.participants.map(&:name)
   end
 
@@ -59,7 +59,7 @@ class HuddleFetchTest < Minitest::Test
       'R2' => { 'channels' => ['C1'], 'participants' => %w[U2 UX] }
     }
     roster = [member('U1', 'Ada', call_id: 'R1'), member('U2', 'Bo', call_id: 'R2')]
-    huddles = fetch(parent, [workspace('oddball', roster, rooms: rooms)]).first.huddles
+    huddles = fetch(parent, [workspace('acme', roster, rooms: rooms)]).first.huddles
 
     assert_equal([%w[Ada Guest], %w[Bo Guest]], huddles.map { |huddle| huddle.participants.map(&:name) })
     refute_empty parent.children
@@ -68,8 +68,8 @@ class HuddleFetchTest < Minitest::Test
 
   def test_unauthorized_room_lookup_leaves_the_huddle_unplaced
     parent = RecordingClient.new
-    oddball = workspace('oddball', [member('U1', 'Ada', call_id: 'R1')], rooms: {})
-    huddle = fetch(parent, [oddball]).first.huddles.first
+    acme = workspace('acme', [member('U1', 'Ada', call_id: 'R1')], rooms: {})
+    huddle = fetch(parent, [acme]).first.huddles.first
 
     assert_nil huddle.channel_id
     assert_equal ['Ada'], huddle.participants.map(&:name)
@@ -122,7 +122,7 @@ class HuddleFetchTest < Minitest::Test
     def post(workspace, method, params = {})
       raise Slk::ApiError, workspace.error if workspace.error
 
-      return { 'ok' => true, 'channel' => { 'name' => 'eert' } } if method == 'conversations.info'
+      return { 'ok' => true, 'channel' => { 'name' => 'dev' } } if method == 'conversations.info'
       return room(workspace, params[:huddle_id]) if method == 'huddles.get'
 
       { 'ok' => true, 'members' => workspace.roster, 'response_metadata' => { 'next_cursor' => '' } }

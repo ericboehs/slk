@@ -5,7 +5,7 @@ require 'test_helper'
 class GroupDmLabelTest < Minitest::Test
   def setup
     @client = MockApiClient.new
-    @workspace = mock_workspace('oddball')
+    @workspace = mock_workspace('acme')
     @cache = Slk::Services::CacheStore.new(paths: Slk::TestHelpers::TempPaths.new)
     @runner = Slk::Runner.new(output: test_output, api_client: @client, cache_store: @cache)
     workspace = @workspace
@@ -15,24 +15,24 @@ class GroupDmLabelTest < Minitest::Test
   end
 
   def test_named_group_dm_shows_its_name
-    stub_info('name' => 'ifams review', 'properties' => { 'has_custom_mpdm_name' => true })
+    stub_info('name' => 'project alpha', 'properties' => { 'has_custom_mpdm_name' => true })
 
-    assert_equal '#ifams review', labeler.label(@workspace, 'C0C8TMPUV3P')
+    assert_equal '#project alpha', labeler.label(@workspace, 'C0123ABCDEF')
   end
 
   def test_unnamed_group_dm_lists_everyone_but_you
     stub_info('name' => 'mpdm-ada--eric--grace-1', 'members' => %w[U2 USELF U3])
-    @cache.set_user('oddball', 'U2', 'Ada Lovelace')
-    @cache.set_user('oddball', 'U3', 'Grace Hopper')
+    @cache.set_user('acme', 'U2', 'Ada Lovelace')
+    @cache.set_user('acme', 'U3', 'Grace Hopper')
 
     assert_equal '@Ada Lovelace, Grace Hopper', labeler.label(@workspace, 'G1')
-    assert_equal 'USELF', @cache.get_meta('oddball', 'self_user_id')
+    assert_equal 'USELF', @cache.get_meta('acme', 'self_user_id')
   end
 
   def test_cached_self_id_skips_auth_test
-    @cache.set_meta('oddball', 'self_user_id', 'USELF')
+    @cache.set_meta('acme', 'self_user_id', 'USELF')
     stub_info('name' => 'mpdm-ada--eric-1', 'members' => %w[USELF U2])
-    @cache.set_user('oddball', 'U2', 'Ada Lovelace')
+    @cache.set_user('acme', 'U2', 'Ada Lovelace')
 
     assert_equal '@Ada Lovelace', labeler.label(@workspace, 'G1')
     refute(@client.calls.any? { |c| c[:method] == 'auth.test' })
@@ -41,8 +41,8 @@ class GroupDmLabelTest < Minitest::Test
   def test_failed_self_lookup_keeps_every_member
     @client.stub('auth.test', Slk::ApiError.new('invalid_auth'))
     stub_info('name' => 'mpdm-ada--eric-1', 'members' => %w[USELF U2])
-    @cache.set_user('oddball', 'USELF', 'Eric')
-    @cache.set_user('oddball', 'U2', 'Ada Lovelace')
+    @cache.set_user('acme', 'USELF', 'Eric')
+    @cache.set_user('acme', 'U2', 'Ada Lovelace')
 
     assert_equal '@Eric, Ada Lovelace', labeler.label(@workspace, 'G1')
     assert_match(/Could not identify self/, @debug.first)
@@ -68,27 +68,27 @@ class GroupDmLabelTest < Minitest::Test
   end
 
   def test_label_is_remembered_per_channel
-    stub_info('name' => 'ifams review')
+    stub_info('name' => 'project alpha')
     label = labeler
 
-    2.times { label.label(@workspace, 'C0C8TMPUV3P') }
+    2.times { label.label(@workspace, 'C0123ABCDEF') }
 
     assert_equal(1, @client.calls.count { |c| c[:method] == 'conversations.info' })
   end
 
   def test_known_returns_only_labels_already_worked_out
-    stub_info('name' => 'ifams review')
+    stub_info('name' => 'project alpha')
     label = labeler
 
-    assert_nil label.known(@workspace, 'C0C8TMPUV3P')
-    label.label(@workspace, 'C0C8TMPUV3P')
-    assert_equal '#ifams review', label.known(@workspace, 'C0C8TMPUV3P')
+    assert_nil label.known(@workspace, 'C0123ABCDEF')
+    label.label(@workspace, 'C0123ABCDEF')
+    assert_equal '#project alpha', label.known(@workspace, 'C0123ABCDEF')
   end
 
   def test_label_from_uses_the_given_channel
-    label = labeler.label_from(@workspace, 'C7', { 'is_mpim' => true, 'name' => 'ifams review' })
+    label = labeler.label_from(@workspace, 'C7', { 'is_mpim' => true, 'name' => 'project alpha' })
 
-    assert_equal '#ifams review', label
+    assert_equal '#project alpha', label
     refute(@client.calls.any? { |c| c[:method] == 'conversations.info' })
   end
 

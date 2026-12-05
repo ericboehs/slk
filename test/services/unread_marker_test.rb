@@ -50,7 +50,7 @@ class UnreadMarkerTest < Minitest::Test
   end
 
   def test_mark_all_marks_group_dms_with_unreads
-    @client.counts_response = build_counts(mpims: [{ 'id' => 'C0C8TMPUV3P', 'has_unreads' => true },
+    @client.counts_response = build_counts(mpims: [{ 'id' => 'C0123ABCDEF', 'has_unreads' => true },
                                                    { 'id' => 'G2', 'has_unreads' => false }])
     @conversations.history_response = { 'messages' => [{ 'ts' => '7.0' }] }
 
@@ -58,7 +58,7 @@ class UnreadMarkerTest < Minitest::Test
 
     assert_equal 1, result[:group_dms]
     assert_equal 0, result[:channels]
-    assert_equal({ channel: 'C0C8TMPUV3P', timestamp: '7.0' }, @conversations.last_mark)
+    assert_equal({ channel: 'C0123ABCDEF', timestamp: '7.0' }, @conversations.last_mark)
   end
 
   def test_mark_all_skips_muted_group_dms_unless_option_true

@@ -94,7 +94,7 @@ class CatchupCommandTest < Minitest::Test
     assert_equal 0, execute_with_args(['--batch'])
     assert_includes io_string, 'Marked 0 DMs, 1 group DMs, 0 channels, and 0 threads as read on test'
     mark = @mock_client.calls.find { |c| c[:method] == 'conversations.mark' }
-    assert_equal 'C0C8TMPUV3P', mark[:params][:channel]
+    assert_equal 'C0123ABCDEF', mark[:params][:channel]
   end
 
   def test_interactive_shows_named_group_dm_and_marks_it_read
@@ -102,10 +102,10 @@ class CatchupCommandTest < Minitest::Test
     $stdin = StringIO.new("r\n")
     assert_equal 0, execute_with_args([])
     assert_includes io_string, '1 items with unreads'
-    assert_includes io_string, '[1/1] #ifams review'
+    assert_includes io_string, '[1/1] #project alpha'
     assert_includes io_string, '2 mentions'
     mark = @mock_client.calls.find { |c| c[:method] == 'conversations.mark' }
-    assert_equal({ channel: 'C0C8TMPUV3P', ts: '1.0' }, mark[:params])
+    assert_equal({ channel: 'C0123ABCDEF', ts: '1.0' }, mark[:params])
   ensure
     $stdin = STDIN
   end
@@ -121,7 +121,7 @@ class CatchupCommandTest < Minitest::Test
 
   def test_muted_group_dm_is_skipped
     stub_unread_group_dm
-    @mock_client.stub('users.prefs.get', { 'prefs' => { 'muted_channels' => 'C0C8TMPUV3P' } })
+    @mock_client.stub('users.prefs.get', { 'prefs' => { 'muted_channels' => 'C0123ABCDEF' } })
     assert_equal 0, execute_with_args([])
     assert_includes io_string, 'No unread messages'
   end
@@ -205,12 +205,12 @@ class CatchupCommandTest < Minitest::Test
   def test_thread_header_in_named_group_dm_shows_its_name
     stub_unread_threads
     @mock_client.stub('conversations.info', {
-                        'ok' => true, 'channel' => { 'id' => 'C1', 'is_mpim' => true, 'name' => 'ifams review',
+                        'ok' => true, 'channel' => { 'id' => 'C1', 'is_mpim' => true, 'name' => 'project alpha',
                                                      'properties' => { 'has_custom_mpdm_name' => true } }
                       })
     $stdin = StringIO.new("s\n")
     assert_equal 0, execute_with_args([])
-    assert_includes io_string, '#ifams review - thread by'
+    assert_includes io_string, '#project alpha - thread by'
   ensure
     $stdin = STDIN
   end
@@ -343,12 +343,12 @@ class CatchupCommandTest < Minitest::Test
   def stub_unread_group_dm
     @mock_client.stub('client.counts', {
                         'ok' => true, 'channels' => [], 'ims' => [],
-                        'mpims' => [{ 'id' => 'C0C8TMPUV3P', 'has_unreads' => true, 'mention_count' => 2,
+                        'mpims' => [{ 'id' => 'C0123ABCDEF', 'has_unreads' => true, 'mention_count' => 2,
                                       'last_read' => '0', 'latest' => '1.0' }]
                       })
     @mock_client.stub('conversations.info', {
                         'ok' => true,
-                        'channel' => { 'id' => 'C0C8TMPUV3P', 'is_mpim' => true, 'name' => 'ifams review',
+                        'channel' => { 'id' => 'C0123ABCDEF', 'is_mpim' => true, 'name' => 'project alpha',
                                        'members' => %w[U1 U2], 'properties' => { 'has_custom_mpdm_name' => true } }
                       })
   end

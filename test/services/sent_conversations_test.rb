@@ -5,18 +5,18 @@ require_relative '../test_helper'
 class SentConversationsTest < Minitest::Test
   def setup
     @acme = mock_workspace('acme')
-    @dsva = mock_workspace('dsva')
+    @beta = mock_workspace('beta')
     @runner = Object.new
     @runner.define_singleton_method(:conversations_api) { |_workspace| Object.new }
   end
 
   def test_equal_start_times_use_workspace_then_channel_identity
-    entries = [[@dsva, hit('100.0', 'C9')], [@dsva, hit('100.0', 'C1')], [@acme, hit('100.0', 'C5')]]
+    entries = [[@beta, hit('100.0', 'C9')], [@beta, hit('100.0', 'C1')], [@acme, hit('100.0', 'C5')]]
 
     conversations = service.collect(entries)
 
     order = conversations.map { |conversation| [conversation.workspace.name, conversation.channel_id] }
-    assert_equal [%w[acme C5], %w[dsva C1], %w[dsva C9]], order
+    assert_equal [%w[acme C5], %w[beta C1], %w[beta C9]], order
   end
 
   def test_order_does_not_lose_fractional_timestamp_precision

@@ -12,7 +12,7 @@ class ReactCommandTest < Minitest::Test
     @err = StringIO.new
     @output = Slk::Formatters::Output.new(io: @io, err: @err, color: false)
     @mock_client = MockApiClient.new
-    @workspace = Slk::Models::Workspace.new(name: 'oddball', token: 'xoxc-test', cookie: 'xoxd-test')
+    @workspace = Slk::Models::Workspace.new(name: 'acme', token: 'xoxc-test', cookie: 'xoxd-test')
   end
 
   def test_help_prints_usage
@@ -25,7 +25,7 @@ class ReactCommandTest < Minitest::Test
   end
 
   def test_refuses_non_tty_without_yes
-    cmd = build_command(['https://oddball.slack.com/archives/C123/p1764878120441900', 'eyes'],
+    cmd = build_command(['https://acme.slack.com/archives/C123/p1764878120441900', 'eyes'],
                         input: StringIO.new("y\n"))
 
     err = assert_raises(Slk::UsageError) { cmd.execute }
@@ -41,7 +41,7 @@ class ReactCommandTest < Minitest::Test
   end
 
   def test_dry_run_normalizes_unicode_emoji
-    cmd = build_command(['https://oddball.slack.com/archives/C123/p1764878120441900', '👍', '--dry-run', '--json'])
+    cmd = build_command(['https://acme.slack.com/archives/C123/p1764878120441900', '👍', '--dry-run', '--json'])
 
     assert_equal 0, cmd.execute
     assert_empty @mock_client.calls
@@ -83,7 +83,7 @@ class ReactCommandTest < Minitest::Test
 
   def test_tty_prompt_yes_adds_reaction_from_url
     @mock_client.stub('reactions.add', { 'ok' => true })
-    url = 'https://oddball.slack.com/archives/C123/p1764878121000000?thread_ts=1764878120.441900'
+    url = 'https://acme.slack.com/archives/C123/p1764878121000000?thread_ts=1764878120.441900'
     cmd = build_command([url, '✅'], input: FakeTty.new("y\n"))
 
     assert_equal 0, cmd.execute
@@ -106,8 +106,8 @@ class ReactCommandTest < Minitest::Test
 
   def test_remove_with_yes_calls_reactions_remove
     @mock_client.stub('reactions.remove', { 'ok' => true })
-    @cache_channels = { 'C123' => 'eert-dev' }
-    cmd = build_command(['#eert-dev', '1764878120.441900', ':eyes:', '--remove', '-y', '--json'])
+    @cache_channels = { 'C123' => 'dev' }
+    cmd = build_command(['#dev', '1764878120.441900', ':eyes:', '--remove', '-y', '--json'])
 
     assert_equal 0, cmd.execute
     call = @mock_client.calls.find { |c| c[:method] == 'reactions.remove' }
@@ -118,7 +118,7 @@ class ReactCommandTest < Minitest::Test
   end
 
   def test_rejects_channel_only_url
-    cmd = build_command(['https://oddball.slack.com/archives/C123', 'eyes', '--yes'])
+    cmd = build_command(['https://acme.slack.com/archives/C123', 'eyes', '--yes'])
 
     err = assert_raises(Slk::UsageError) { cmd.execute }
     assert_includes err.message, 'specific message'
@@ -141,7 +141,7 @@ class ReactCommandTest < Minitest::Test
   def test_unknown_option_and_usage_errors
     assert_equal 1, build_command(['--bogus']).execute
     assert_raises(Slk::UsageError) { build_command([]).execute }
-    assert_raises(Slk::UsageError) { build_command(['https://oddball.slack.com/archives/C123/p1764878120441900']).execute }
+    assert_raises(Slk::UsageError) { build_command(['https://acme.slack.com/archives/C123/p1764878120441900']).execute }
     assert_raises(Slk::UsageError) { build_command(%w[C123 1764878120.441900]).execute }
     assert_raises(Slk::UsageError) { build_command(['C123', '1764878120.441900', '   ', '--yes']).execute }
   end
@@ -151,7 +151,7 @@ class ReactCommandTest < Minitest::Test
     cmd = build_command(['C123', '1764878120.441900', 'eyes', '--remove', '--yes'])
 
     assert_equal 0, cmd.execute
-    assert_includes @io.string, 'Removed :eyes: on oddball/C123'
+    assert_includes @io.string, 'Removed :eyes: on acme/C123'
   end
 
   def test_missing_primary_workspace_raises_config_error

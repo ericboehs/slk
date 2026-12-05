@@ -4,14 +4,14 @@ require 'test_helper'
 
 class GroupDmNameTest < Minitest::Test
   def test_flagged_group_dm_returns_its_name
-    channel = { 'is_mpim' => true, 'name' => 'ifams review', 'properties' => { 'has_custom_mpdm_name' => true } }
+    channel = { 'is_mpim' => true, 'name' => 'project alpha', 'properties' => { 'has_custom_mpdm_name' => true } }
 
-    assert_equal 'ifams review', Slk::Support::GroupDmName.custom(channel)
+    assert_equal 'project alpha', Slk::Support::GroupDmName.custom(channel)
   end
 
   # search.messages sends no properties, so the name itself has to decide.
   def test_unflagged_group_dm_with_non_slug_name_counts_as_custom
-    assert_equal 'ifams review', Slk::Support::GroupDmName.custom({ 'is_mpim' => true, 'name' => 'ifams review' })
+    assert_equal 'project alpha', Slk::Support::GroupDmName.custom({ 'is_mpim' => true, 'name' => 'project alpha' })
   end
 
   def test_generated_slug_is_not_custom
@@ -29,7 +29,7 @@ class GroupDmNameTest < Minitest::Test
   end
 
   def test_label
-    assert_equal '#ifams review', Slk::Support::GroupDmName.label('ifams review')
+    assert_equal '#project alpha', Slk::Support::GroupDmName.label('project alpha')
     assert_nil Slk::Support::GroupDmName.label('mpdm-a--b-1')
     assert_nil Slk::Support::GroupDmName.label(nil)
   end

@@ -5,7 +5,7 @@ require 'test_helper'
 class HuddlesCommandTest < Minitest::Test
   def setup
     @output = test_output
-    @workspace = mock_workspace('oddball')
+    @workspace = mock_workspace('acme')
     @mock_client = Slk::TestHelpers::PagedUsersClient.new([roster])
   end
 
@@ -13,7 +13,7 @@ class HuddlesCommandTest < Minitest::Test
     assert_equal 0, execute([])
 
     assert_includes io_string, '2 active huddles'
-    assert_includes io_string, '#eert'
+    assert_includes io_string, '#dev'
     assert_includes io_string, '  Ada Lovelace'
     assert_includes io_string, '  Grace Hopper'
     assert_includes io_string, 'Alex Teal, Jason Byrne'
@@ -58,10 +58,10 @@ class HuddlesCommandTest < Minitest::Test
     document = JSON.parse(io_string)
     calls = document.fetch('huddles')
     assert_equal 'R1', calls.first['call_id']
-    assert_equal '#eert', calls.first['channel']
+    assert_equal '#dev', calls.first['channel']
     assert_equal(%w[U1 U2], calls.first['participants'].map { |person| person['id'] })
     assert_nil calls.last['channel_id']
-    assert_equal(%w[UD89FFGNP U051AUMQSBG], calls.last['participants'].map { |person| person['id'] })
+    assert_equal(%w[UD89FFGNP U0123GHIJKL], calls.last['participants'].map { |person| person['id'] })
   end
 
   def test_empty_roster
@@ -77,41 +77,41 @@ class HuddlesCommandTest < Minitest::Test
   end
 
   def test_primary_workspace_only_unless_all
-    other = mock_workspace('dsva')
-    @mock_client = workspace_client('oddball' => [member('U1', 'Ada', call_id: 'R1')],
-                                    'dsva' => [member('U9', 'Quinn', call_id: 'R9')])
+    other = mock_workspace('beta')
+    @mock_client = workspace_client('acme' => [member('U1', 'Ada', call_id: 'R1')],
+                                    'beta' => [member('U9', 'Quinn', call_id: 'R9')])
 
     assert_equal 0, execute([], workspaces: [@workspace, other])
-    assert_includes io_string, '1 active huddle on oddball'
+    assert_includes io_string, '1 active huddle on acme'
     assert_includes io_string, 'Ada'
     refute_includes io_string, 'Quinn'
 
     @output = test_output
     assert_equal 0, execute(['--all'], workspaces: [@workspace, other])
-    assert_includes io_string, 'oddball'
-    assert_includes io_string, 'dsva'
+    assert_includes io_string, 'acme'
+    assert_includes io_string, 'beta'
     assert_includes io_string, 'Quinn'
   end
 
   def test_json_for_several_workspaces_is_keyed_by_name
-    other = mock_workspace('dsva')
-    @mock_client = workspace_client('oddball' => [member('U1', 'Ada', call_id: 'R1')],
-                                    'dsva' => [])
+    other = mock_workspace('beta')
+    @mock_client = workspace_client('acme' => [member('U1', 'Ada', call_id: 'R1')],
+                                    'beta' => [])
 
     assert_equal 0, execute(['--all', '--json'], workspaces: [@workspace, other])
 
     document = JSON.parse(io_string)
-    assert_equal %w[oddball dsva], document.keys
-    assert_equal 'R1', document.dig('oddball', 'huddles', 0, 'call_id')
-    assert_empty document.dig('dsva', 'huddles')
+    assert_equal %w[acme beta], document.keys
+    assert_equal 'R1', document.dig('acme', 'huddles', 0, 'call_id')
+    assert_empty document.dig('beta', 'huddles')
   end
 
   def test_workspace_flag_limits_the_scan
-    other = mock_workspace('dsva')
-    @mock_client = workspace_client('oddball' => [member('U1', 'Ada', call_id: 'R1')],
-                                    'dsva' => [member('U9', 'Quinn', call_id: 'R9')])
+    other = mock_workspace('beta')
+    @mock_client = workspace_client('acme' => [member('U1', 'Ada', call_id: 'R1')],
+                                    'beta' => [member('U9', 'Quinn', call_id: 'R9')])
 
-    assert_equal 0, execute(['-w', 'dsva'], workspaces: [@workspace, other])
+    assert_equal 0, execute(['-w', 'beta'], workspaces: [@workspace, other])
     assert_includes io_string, 'Quinn'
     refute_includes io_string, 'Ada'
   end
@@ -158,7 +158,7 @@ class HuddlesCommandTest < Minitest::Test
       member('U1', 'Ada Lovelace', call_id: 'R1', channel_id: 'C1'),
       member('U2', 'Grace Hopper', call_id: 'R1', channel_id: 'C1'),
       member('UD89FFGNP', 'Alex Teal', call_id: 'R0'),
-      member('U051AUMQSBG', 'Jason Byrne', call_id: 'R0'),
+      member('U0123GHIJKL', 'Jason Byrne', call_id: 'R0'),
       member('U4', 'Pat Away', state: 'available_for_huddle', call_id: 'R9')
     ]
   end
@@ -187,7 +187,7 @@ class HuddlesCommandTest < Minitest::Test
 
     @mock_client.stub('conversations.info', {
                         'ok' => true,
-                        'channel' => { 'id' => 'C1', 'name' => 'eert' }
+                        'channel' => { 'id' => 'C1', 'name' => 'dev' }
                       })
   end
 

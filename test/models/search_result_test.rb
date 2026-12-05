@@ -61,12 +61,12 @@ class SearchResultTest < Minitest::Test
   end
 
   def test_display_channel_for_named_group_dm
-    match = build_match_data(channel: { 'id' => 'C0C8TMPUV3P', 'name' => 'ifams review', 'is_mpim' => true })
+    match = build_match_data(channel: { 'id' => 'C0123ABCDEF', 'name' => 'project alpha', 'is_mpim' => true })
 
     result = Slk::Models::SearchResult.from_api(match)
 
     assert_equal 'mpim', result.channel_type
-    assert_equal '#ifams review', result.display_channel
+    assert_equal '#project alpha', result.display_channel
   end
 
   def test_display_channel_for_unnamed_group_dm_keeps_slug_form

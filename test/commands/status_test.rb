@@ -343,8 +343,8 @@ class StatusCommandTest < Minitest::Test
 
   def scheduled_payload(overrides = {})
     {
-      'id' => 'CS0BMQDDGWTU',
-      'text' => 'Vet Appt',
+      'id' => 'CS0123ABCDEF',
+      'text' => 'Dentist Appt',
       'emoji' => ':paw_prints:',
       'is_dnd' => false,
       'is_active' => false,
@@ -407,11 +407,11 @@ class StatusCommandTest < Minitest::Test
     future = Time.now + (24 * 3600)
     date = future.strftime('%Y-%m-%d')
 
-    result, call = run_status(['schedule', 'Vet Appt', ':paw_prints:', "#{date} 13:30-15:30"])
+    result, call = run_status(['schedule', 'Dentist Appt', ':paw_prints:', "#{date} 13:30-15:30"])
 
     assert_equal 0, result
     assert_equal 'users.customStatus.schedule', call[:method]
-    assert_equal 'Vet Appt', call[:params][:text]
+    assert_equal 'Dentist Appt', call[:params][:text]
     assert_equal ':paw_prints:', call[:params][:emoji]
     assert_equal Time.new(future.year, future.month, future.day, 13, 30, 0).to_i.to_s,
                  call[:params][:date_scheduled]
@@ -422,7 +422,7 @@ class StatusCommandTest < Minitest::Test
   def test_schedule_accepts_a_bare_time_range
     stub_schedule
 
-    result, call = run_status(['schedule', 'Vet Appt', ':paw_prints:', '1:30p-3:30p'])
+    result, call = run_status(['schedule', 'Dentist Appt', ':paw_prints:', '1:30p-3:30p'])
 
     assert_equal 0, result
     assert_equal 'users.customStatus.schedule', call[:method]
@@ -431,7 +431,7 @@ class StatusCommandTest < Minitest::Test
   def test_schedule_defaults_the_emoji
     stub_schedule
 
-    _result, call = run_status(['schedule', 'Vet Appt', '1:30p-3:30p'])
+    _result, call = run_status(['schedule', 'Dentist Appt', '1:30p-3:30p'])
 
     assert_equal ':speech_balloon:', call[:params][:emoji]
   end
@@ -447,9 +447,9 @@ class StatusCommandTest < Minitest::Test
   def test_schedule_reports_the_created_status
     stub_schedule
 
-    run_status(['schedule', 'Vet Appt', ':paw_prints:', '1:30p-3:30p'])
+    run_status(['schedule', 'Dentist Appt', ':paw_prints:', '1:30p-3:30p'])
 
-    assert_includes @io.string + @err.string, 'Vet Appt'
+    assert_includes @io.string + @err.string, 'Dentist Appt'
   end
 
   def test_schedule_without_text_errors
@@ -460,7 +460,7 @@ class StatusCommandTest < Minitest::Test
   end
 
   def test_schedule_without_a_time_range_errors
-    result, = run_status(['schedule', 'Vet Appt', ':paw_prints:'])
+    result, = run_status(['schedule', 'Dentist Appt', ':paw_prints:'])
 
     assert_equal 1, result
     assert_includes @err.string, 'Missing time range'
@@ -469,7 +469,7 @@ class StatusCommandTest < Minitest::Test
   # Not shaped like a range at all, so it never reaches the parser. The message
   # must still name what was rejected rather than claim the range was omitted.
   def test_schedule_with_an_unparseable_range_errors
-    result, = run_status(['schedule', 'Vet Appt', ':paw_prints:', '99:99-100:00'])
+    result, = run_status(['schedule', 'Dentist Appt', ':paw_prints:', '99:99-100:00'])
 
     assert_equal 1, result
     assert_includes @err.string, 'Unrecognized argument: 99:99-100:00'
@@ -486,7 +486,7 @@ class StatusCommandTest < Minitest::Test
   end
 
   def test_schedule_rejects_trailing_junk_after_a_valid_range
-    result, = run_status(['schedule', 'Vet Appt', ':paw_prints:', '1:30p-3:30p', 'GARBAGE'])
+    result, = run_status(['schedule', 'Dentist Appt', ':paw_prints:', '1:30p-3:30p', 'GARBAGE'])
 
     assert_equal 1, result
     assert_includes @err.string, 'Unrecognized argument'
@@ -495,7 +495,7 @@ class StatusCommandTest < Minitest::Test
 
   # Range-shaped but out of range, so the parser raises and the command reports it.
   def test_schedule_with_an_invalid_hour_reports_the_parser_error
-    result, = run_status(['schedule', 'Vet Appt', ':paw_prints:', '25:00-26:00'])
+    result, = run_status(['schedule', 'Dentist Appt', ':paw_prints:', '25:00-26:00'])
 
     assert_equal 1, result
     assert_includes @err.string, 'Invalid hour'
@@ -568,7 +568,7 @@ class StatusCommandTest < Minitest::Test
     runner = three_workspaces
     fail_on_workspace('beta')
 
-    result, = run_status(['schedule', 'Vet Appt', ':paw_prints:', '1:30p-3:30p', '--all'], runner: runner)
+    result, = run_status(['schedule', 'Dentist Appt', ':paw_prints:', '1:30p-3:30p', '--all'], runner: runner)
 
     assert_equal 1, result
     assert_includes @io.string, 'Scheduled on alpha'
@@ -582,9 +582,9 @@ class StatusCommandTest < Minitest::Test
   # would pass without looking anything up.
   def test_unschedule_finds_the_workspace_owning_the_id
     runner = three_workspaces
-    stub_scheduled_store('beta' => %w[CS0BMQDDGWTU])
+    stub_scheduled_store('beta' => %w[CS0123ABCDEF])
 
-    result, = run_status(%w[unschedule CS0BMQDDGWTU], runner: runner)
+    result, = run_status(%w[unschedule CS0123ABCDEF], runner: runner)
 
     assert_equal 0, result
     assert_equal(%w[beta], calls_to('users.customStatus.deleteScheduled').map { |call| call[:workspace] })
@@ -605,12 +605,12 @@ class StatusCommandTest < Minitest::Test
   # An explicit -w must not pay for the lookup or be overridden by it.
   def test_unschedule_with_workspace_flag_skips_the_owner_lookup
     runner = three_workspaces
-    stub_scheduled_store('gamma' => %w[CS0BMQDDGWTU])
+    stub_scheduled_store('gamma' => %w[CS0123ABCDEF])
 
-    result, = run_status(['unschedule', 'CS0BMQDDGWTU', '-w', 'gamma'], runner: runner)
+    result, = run_status(['unschedule', 'CS0123ABCDEF', '-w', 'gamma'], runner: runner)
 
     assert_equal 0, result
-    assert_equal %w[CS0BMQDDGWTU], deleted_ids
+    assert_equal %w[CS0123ABCDEF], deleted_ids
     # gamma is still listed once, by the post-delete confirmation.
     assert_equal %w[gamma], listed_workspaces.uniq
   end
@@ -618,10 +618,10 @@ class StatusCommandTest < Minitest::Test
   # A failed lookup must not masquerade as "not found".
   def test_unschedule_warns_when_a_workspace_cannot_be_checked
     runner = three_workspaces
-    stub_scheduled_store('beta' => %w[CS0BMQDDGWTU])
+    stub_scheduled_store('beta' => %w[CS0123ABCDEF])
     fail_on_workspace('alpha', 'service_unavailable')
 
-    result, = run_status(%w[unschedule CS0BMQDDGWTU], runner: runner)
+    result, = run_status(%w[unschedule CS0123ABCDEF], runner: runner)
 
     assert_equal 0, result
     assert_includes @err.string, 'Could not check alpha: service_unavailable'
@@ -634,10 +634,10 @@ class StatusCommandTest < Minitest::Test
     stub_scheduled_store({})
     fail_on_workspace('alpha', 'service_unavailable')
 
-    result, = run_status(%w[unschedule CS0BMQDDGWTU], runner: runner)
+    result, = run_status(%w[unschedule CS0123ABCDEF], runner: runner)
 
     assert_equal 1, result
-    assert_includes @err.string, 'CS0BMQDDGWTU was not found, but alpha could not be checked'
+    assert_includes @err.string, 'CS0123ABCDEF was not found, but alpha could not be checked'
     assert_includes @err.string, '-w'
     assert_empty deleted_ids
   end
@@ -646,7 +646,7 @@ class StatusCommandTest < Minitest::Test
   # not answer the question.
   def test_unschedule_stops_on_a_rate_limit_rather_than_checking_the_rest
     runner = three_workspaces
-    stub_scheduled_store('beta' => %w[CS0BMQDDGWTU])
+    stub_scheduled_store('beta' => %w[CS0123ABCDEF])
     original = @mock_client.method(:post_form)
     @mock_client.define_singleton_method(:post_form) do |workspace, method, params = {}|
       if workspace.name == 'alpha'
@@ -658,7 +658,7 @@ class StatusCommandTest < Minitest::Test
       original.call(workspace, method, params)
     end
 
-    result, = run_status(%w[unschedule CS0BMQDDGWTU], runner: runner)
+    result, = run_status(%w[unschedule CS0123ABCDEF], runner: runner)
 
     assert_equal 1, result
     assert_includes @err.string, 'ratelimited'
@@ -671,16 +671,16 @@ class StatusCommandTest < Minitest::Test
   # success line has to be backed by a re-read.
   def test_unschedule_reports_a_delete_that_did_not_take
     runner = three_workspaces
-    stub_scheduled_store('beta' => %w[CS0BMQDDGWTU])
+    stub_scheduled_store('beta' => %w[CS0123ABCDEF])
     # Accept the delete but leave the status in place.
     @mock_client.define_singleton_method(:post_form) do |workspace, method, params = {}|
       @calls << { workspace: workspace.name, method: method, params: params }
       return { 'ok' => true } unless method == 'users.customStatus.list'
 
-      { 'ok' => true, 'scheduled_statuses' => [{ 'id' => 'CS0BMQDDGWTU', 'text' => 'Vet Appt' }] }
+      { 'ok' => true, 'scheduled_statuses' => [{ 'id' => 'CS0123ABCDEF', 'text' => 'Dentist Appt' }] }
     end
 
-    result, = run_status(['unschedule', 'CS0BMQDDGWTU', '-w', 'beta'], runner: runner)
+    result, = run_status(['unschedule', 'CS0123ABCDEF', '-w', 'beta'], runner: runner)
 
     assert_equal 1, result
     assert_includes @err.string, 'is still scheduled'
@@ -700,7 +700,7 @@ class StatusCommandTest < Minitest::Test
       { 'ok' => true }
     end
 
-    result, = run_status(['unschedule', 'CS0BMQDDGWTU', '-w', 'beta'], runner: runner)
+    result, = run_status(['unschedule', 'CS0123ABCDEF', '-w', 'beta'], runner: runner)
 
     assert_equal 0, result
     assert_includes @err.string, 'could not confirm'
@@ -717,10 +717,10 @@ class StatusCommandTest < Minitest::Test
 
   def test_unschedule_continues_past_a_failing_workspace
     runner = three_workspaces
-    stub_scheduled_store('alpha' => %w[CS0BMQDDGWTU], 'gamma' => %w[CS0BMQDDGWTU])
+    stub_scheduled_store('alpha' => %w[CS0123ABCDEF], 'gamma' => %w[CS0123ABCDEF])
     fail_on_workspace('beta', 'status_not_found')
 
-    result, = run_status(['unschedule', 'CS0BMQDDGWTU', '--all'], runner: runner)
+    result, = run_status(['unschedule', 'CS0123ABCDEF', '--all'], runner: runner)
 
     assert_equal 1, result
     assert_includes @io.string, 'Cancelled scheduled status on gamma'
@@ -763,7 +763,7 @@ class StatusCommandTest < Minitest::Test
   def test_schedule_reports_an_unconfirmed_response_as_an_api_failure
     @mock_client.stub('users.customStatus.schedule', { 'ok' => true })
 
-    result, = run_status(['schedule', 'Vet Appt', ':paw_prints:', '1:30p-3:30p'])
+    result, = run_status(['schedule', 'Dentist Appt', ':paw_prints:', '1:30p-3:30p'])
 
     assert_equal 1, result
     assert_includes @err.string, 'returned no scheduled status'
@@ -807,7 +807,7 @@ class StatusCommandTest < Minitest::Test
     assert_equal 0, result
     assert_includes @io.string, 'Working'
     assert_includes @io.string, 'Scheduled:'
-    assert_includes @io.string, 'Vet Appt'
+    assert_includes @io.string, 'Dentist Appt'
   end
 
   # IDs are only useful to `unschedule`, and that reads from `status scheduled`.
@@ -817,7 +817,7 @@ class StatusCommandTest < Minitest::Test
 
     run_status([])
 
-    refute_includes @io.string, 'CS0BMQDDGWTU'
+    refute_includes @io.string, 'CS0123ABCDEF'
   end
 
   def test_get_status_omits_the_section_when_nothing_is_queued
@@ -1000,7 +1000,7 @@ class StatusCommandTest < Minitest::Test
     assert entry.dig('presence', 'manual_away')
     assert entry.dig('dnd', 'active')
     assert_equal 'snooze', entry.dig('dnd', 'source')
-    assert_equal 'CS0BMQDDGWTU', entry['scheduled'].first['id']
+    assert_equal 'CS0123ABCDEF', entry['scheduled'].first['id']
   end
 
   # Epoch alone makes a shell script do date arithmetic to print "until 3pm".
@@ -1068,8 +1068,8 @@ class StatusCommandTest < Minitest::Test
     result, = run_status(['scheduled'])
 
     assert_equal 0, result
-    assert_includes @io.string, 'CS0BMQDDGWTU'
-    assert_includes @io.string, 'Vet Appt'
+    assert_includes @io.string, 'CS0123ABCDEF'
+    assert_includes @io.string, 'Dentist Appt'
   end
 
   # IDs are per-workspace, so an unlabelled list of them from several
@@ -1095,12 +1095,12 @@ class StatusCommandTest < Minitest::Test
   end
 
   def test_unschedule_deletes_by_id
-    stub_scheduled_store('test' => %w[CS0BMQDDGWTU])
+    stub_scheduled_store('test' => %w[CS0123ABCDEF])
 
-    result, = run_status(%w[unschedule CS0BMQDDGWTU])
+    result, = run_status(%w[unschedule CS0123ABCDEF])
 
     assert_equal 0, result
-    assert_equal %w[CS0BMQDDGWTU], deleted_ids
+    assert_equal %w[CS0123ABCDEF], deleted_ids
   end
 
   def test_unschedule_without_id_errors

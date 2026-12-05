@@ -218,7 +218,7 @@ module Slk
       def add_examples_section(help)
         help.section('EXAMPLES') do |s|
           s.example('slk react https://ws.slack.com/archives/C123/p1764878120441900 :eyes:', 'Add 👀 reaction')
-          s.example('slk react #eert-dev 1764878120.441900 👍 --dry-run', 'Preview adding thumbsup')
+          s.example('slk react #dev 1764878120.441900 👍 --dry-run', 'Preview adding thumbsup')
           s.example('slk react https://ws.slack.com/archives/C123/p1764878120441900 eyes -r -y', 'Remove reaction')
         end
       end

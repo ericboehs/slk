@@ -3,7 +3,7 @@
 require 'test_helper'
 
 class AvatarCacheTest < Minitest::Test
-  USER_ID = 'U04NLHAKX6V'
+  USER_ID = 'U0123ABCDEF'
 
   def setup
     @mock_client = MockApiClient.new
@@ -107,7 +107,7 @@ class AvatarCacheTest < Minitest::Test
     with_temp_config do
       cache = build_cache
 
-      [nil, '', 'U1', '../../etc/passwd', 'U04NLHAKX6V/../x', 'u04nlhakx6v', 'X04NLHAKX6V'].each do |user_id|
+      [nil, '', 'U1', '../../etc/passwd', 'U0123ABCDEF/../x', 'u0123abcdef', 'X0123ABCDEF'].each do |user_id|
         assert_nil cache.fetch(workspace, user_id), "expected #{user_id.inspect} to be refused"
         assert_nil cache.cached_path(user_id)
       end

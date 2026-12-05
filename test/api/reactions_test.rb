@@ -5,7 +5,7 @@ require 'test_helper'
 class ReactionsApiTest < Minitest::Test
   def setup
     @mock_client = MockApiClient.new
-    @workspace = Slk::Models::Workspace.new(name: 'oddball', token: 'xoxc-test', cookie: 'xoxd-test')
+    @workspace = Slk::Models::Workspace.new(name: 'acme', token: 'xoxc-test', cookie: 'xoxd-test')
     @api = Slk::Api::Reactions.new(@mock_client, @workspace)
   end
 

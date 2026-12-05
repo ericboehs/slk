@@ -70,17 +70,17 @@ class ActivityEnricherTest < Minitest::Test
   end
 
   def test_group_dm_label_already_known_skips_the_lookup
-    labels = FakeGroupDmLabel.new('#ifams review', known: true)
+    labels = FakeGroupDmLabel.new('#project alpha', known: true)
     @conversations.raise_on_info = Slk::ApiError.new('should not be called', code: :error)
 
-    assert_equal '#ifams review', build(group_dm_label: labels).resolve_channel(@workspace, 'C7')
+    assert_equal '#project alpha', build(group_dm_label: labels).resolve_channel(@workspace, 'C7')
   end
 
   def test_named_group_dm_without_label_service_shows_its_name
-    @conversations.info_response = { 'ok' => true, 'channel' => mpim('ifams review') }
+    @conversations.info_response = { 'ok' => true, 'channel' => mpim('project alpha') }
 
-    assert_equal '#ifams review', build.resolve_channel(@workspace, 'C0C8TMPUV3P')
-    assert_equal 'ifams review', build.resolve_channel(@workspace, 'C0C8TMPUV3P', with_hash: false)
+    assert_equal '#project alpha', build.resolve_channel(@workspace, 'C0123ABCDEF')
+    assert_equal 'project alpha', build.resolve_channel(@workspace, 'C0123ABCDEF', with_hash: false)
     assert_empty @cache.channels
   end
 

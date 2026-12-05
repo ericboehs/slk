@@ -8,7 +8,7 @@ module Slk
     # landed. Examples:
     #   slk avatar                # self
     #   slk avatar @alex
-    #   slk avatar U04NLHAKX6V --data-uri
+    #   slk avatar U0123ABCDEF --data-uri
     #   slk avatar @alex @grace --json
     # rubocop:disable Metrics/ClassLength
     class Avatar < Base
@@ -64,7 +64,7 @@ module Slk
         help.section('EXAMPLES') do |section|
           section.example('slk avatar', 'Your own avatar')
           section.example('slk avatar @alex', 'Cache and print someone else\'s')
-          section.example('slk avatar U04NLHAKX6V --data-uri', 'Inline image data for a widget')
+          section.example('slk avatar U0123ABCDEF --data-uri', 'Inline image data for a widget')
           section.example('slk avatar @alex @grace --json', 'Both, as JSON')
         end
       end

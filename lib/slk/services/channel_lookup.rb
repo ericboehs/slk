@@ -6,7 +6,7 @@ module Slk
     #
     # Order: the channel cache, then every page of the conversations you
     # belong to (users.conversations: public and private channels plus group
-    # DMs, so a named group DM such as "ifams review" resolves), then one page
+    # DMs, so a named group DM such as "project alpha" resolves), then one page
     # of conversations.list for public channels you have not joined. That
     # last step is only one page, as before: the full workspace list runs to
     # thousands of channels at 100 per page.
@@ -69,7 +69,7 @@ module Slk
       end
 
       # Channel names are lowercase; a group DM's name keeps whatever case
-      # it was given, so "#IFAMS Review" and "#ifams review" both find it.
+      # it was given, so "#Project Alpha" and "#project alpha" both find it.
       def name_matches?(conversation, name)
         conversation['name'].to_s.casecmp?(name)
       end

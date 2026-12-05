@@ -56,9 +56,9 @@ class ProfileRowsTest < Minitest::Test
   end
 
   def test_huddle_row_names_channel_when_present
-    profile = base_profile(huddle_state: 'in_a_huddle', huddle_channel: '#eert')
+    profile = base_profile(huddle_state: 'in_a_huddle', huddle_channel: '#dev')
     value = @rows.base(profile).find { |row| row.first == 'Huddle' }.last
-    assert_equal 'In a huddle · #eert', value
+    assert_equal 'In a huddle · #dev', value
   end
 
   def test_huddle_row_blank_when_unset

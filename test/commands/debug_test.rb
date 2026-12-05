@@ -138,25 +138,25 @@ class DebugCommandTest < Minitest::Test
   def test_dump_channel_from_url_shows_raw_info
     @mock_client.stub('conversations.info', {
                         'ok' => true,
-                        'channel' => { 'id' => 'C0C8TMPUV3P', 'name' => 'ifams review', 'is_mpim' => true,
+                        'channel' => { 'id' => 'C0123ABCDEF', 'name' => 'project alpha', 'is_mpim' => true,
                                        'properties' => { 'has_custom_mpdm_name' => true } }
                       })
 
-    assert_equal 0, execute_with_args(['channel', 'https://test.slack.com/archives/C0C8TMPUV3P/p1791921028600859'])
+    assert_equal 0, execute_with_args(['channel', 'https://test.slack.com/archives/C0123ABCDEF/p1791921028600859'])
 
     parsed = JSON.parse(io_string)
-    assert_equal 'ifams review', parsed.dig('channel', 'name')
+    assert_equal 'project alpha', parsed.dig('channel', 'name')
     assert parsed.dig('channel', 'properties', 'has_custom_mpdm_name')
     info_call = @mock_client.calls.find { |c| c[:method] == 'conversations.info' }
-    assert_equal({ channel: 'C0C8TMPUV3P' }, info_call[:params])
+    assert_equal({ channel: 'C0123ABCDEF' }, info_call[:params])
   end
 
   def test_dump_channel_from_id
-    @mock_client.stub('conversations.info', { 'ok' => true, 'channel' => { 'id' => 'C123', 'name' => 'eert' } })
+    @mock_client.stub('conversations.info', { 'ok' => true, 'channel' => { 'id' => 'C123', 'name' => 'dev' } })
 
     assert_equal 0, execute_with_args(%w[channel C123])
 
-    assert_equal 'eert', JSON.parse(io_string).dig('channel', 'name')
+    assert_equal 'dev', JSON.parse(io_string).dig('channel', 'name')
   end
 
   def test_dump_channel_api_error

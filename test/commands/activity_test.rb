@@ -88,12 +88,12 @@ class ActivityCommandTest < Minitest::Test
   def test_named_group_dm_shows_its_name
     stub_feed([reaction_item])
     @mock_client.stub('conversations.info', {
-                        'ok' => true, 'channel' => { 'id' => 'C1', 'is_mpim' => true, 'name' => 'ifams review',
+                        'ok' => true, 'channel' => { 'id' => 'C1', 'is_mpim' => true, 'name' => 'project alpha',
                                                      'properties' => { 'has_custom_mpdm_name' => true } }
                       })
 
     out, = capture_io { assert_equal 0, execute_with_args([]) }
-    assert_includes out, 'in #ifams review'
+    assert_includes out, 'in #project alpha'
   end
 
   def test_json_output

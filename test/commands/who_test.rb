@@ -107,17 +107,17 @@ class WhoCommandTest < Minitest::Test
 
   def test_shows_live_huddle_and_channel
     stub_huddle(state: 'in_a_huddle', channel_id: 'C1')
-    @mock_client.stub('conversations.info', { 'ok' => true, 'channel' => { 'name' => 'eert' } })
+    @mock_client.stub('conversations.info', { 'ok' => true, 'channel' => { 'name' => 'dev' } })
     execute_with_args([])
-    assert_includes io_string, 'In a huddle · #eert'
+    assert_includes io_string, 'In a huddle · #dev'
   end
 
   def test_finds_huddle_channel_from_call_id_when_profile_omits_it
     stub_huddle(state: 'in_a_huddle', call_id: 'R1')
     @mock_client.stub('huddles.get', { 'ok' => true, 'huddle' => { 'channels' => ['C1'], 'participants' => [] } })
-    @mock_client.stub('conversations.info', { 'ok' => true, 'channel' => { 'name' => 'eert' } })
+    @mock_client.stub('conversations.info', { 'ok' => true, 'channel' => { 'name' => 'dev' } })
     execute_with_args([])
-    assert_includes io_string, 'In a huddle · #eert'
+    assert_includes io_string, 'In a huddle · #dev'
   end
 
   def test_unauthorized_room_lookup_keeps_the_state

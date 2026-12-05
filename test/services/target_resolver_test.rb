@@ -204,14 +204,14 @@ class TargetResolverTest < Minitest::Test
 
   def test_resolve_named_group_dm_from_your_conversations
     users = FakeUsers.new(conversations_response: {
-                            'channels' => [{ 'id' => 'C0C8TMPUV3P', 'name' => 'ifams review', 'is_mpim' => true }]
+                            'channels' => [{ 'id' => 'C0123ABCDEF', 'name' => 'project alpha', 'is_mpim' => true }]
                           })
     runner = FakeRunner.new(conversations: FakeConversations.new, users: users)
     resolver = Slk::Services::TargetResolver.new(runner: runner, cache_store: @cache)
 
-    result = resolver.resolve('#ifams review', default_workspace: @workspace)
+    result = resolver.resolve('#project alpha', default_workspace: @workspace)
 
-    assert_equal 'C0C8TMPUV3P', result.channel_id
+    assert_equal 'C0123ABCDEF', result.channel_id
   end
 
   def test_resolve_channel_handles_nil_channels_list

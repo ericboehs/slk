@@ -186,9 +186,9 @@ class CacheStoreTest < Minitest::Test
   def test_named_group_dm_names_can_be_cached
     with_temp_config do
       store = Slk::Services::CacheStore.new
-      store.set_channel('workspace1', 'ifams review', 'C0C8TMPUV3P')
+      store.set_channel('workspace1', 'project alpha', 'C0123ABCDEF')
 
-      assert_equal 'ifams review', store.get_channel_name('workspace1', 'C0C8TMPUV3P')
+      assert_equal 'project alpha', store.get_channel_name('workspace1', 'C0123ABCDEF')
     end
   end
 

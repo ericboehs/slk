@@ -3,7 +3,7 @@
 module Slk
   module Support
     # Group DMs can be given a name in Slack ("named chats"). They are still
-    # mpims, but `name` holds what the user typed ("ifams review") rather
+    # mpims, but `name` holds what the user typed ("project alpha") rather
     # than the generated mpdm-alice--bob-1 slug. conversations.info flags them
     # with properties.has_custom_mpdm_name; search.messages sends no
     # properties, so a name that isn't an mpdm-* slug counts as custom too.

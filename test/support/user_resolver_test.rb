@@ -242,13 +242,13 @@ class UserResolverTest < Minitest::Test
   end
 
   def test_named_group_dm_label_is_its_name
-    host, = group_dm_host('name' => 'ifams review', 'properties' => { 'has_custom_mpdm_name' => true })
+    host, = group_dm_host('name' => 'project alpha', 'properties' => { 'has_custom_mpdm_name' => true })
 
-    assert_equal '#ifams review', host.resolve_conversation_label(@workspace, 'C7')
+    assert_equal '#project alpha', host.resolve_conversation_label(@workspace, 'C7')
   end
 
   def test_group_dm_is_looked_up_once_per_host
-    host, = group_dm_host('name' => 'ifams review')
+    host, = group_dm_host('name' => 'project alpha')
 
     2.times { host.resolve_conversation_label(@workspace, 'C7') }
 

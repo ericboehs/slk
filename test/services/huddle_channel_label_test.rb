@@ -4,7 +4,7 @@ require 'test_helper'
 
 class HuddleChannelLabelTest < Minitest::Test
   def setup
-    @workspace = mock_workspace('oddball')
+    @workspace = mock_workspace('acme')
     @cache = Slk::Services::CacheStore.new(paths: Slk::TestHelpers::TempPaths.new)
     @debug = []
     @channels = {}
@@ -28,11 +28,11 @@ class HuddleChannelLabelTest < Minitest::Test
   end
 
   def test_named_channel_is_cached
-    @channels['C1'] = { 'id' => 'C1', 'name' => 'eert' }
+    @channels['C1'] = { 'id' => 'C1', 'name' => 'dev' }
 
-    assert_equal '#eert', labeler.label(@workspace, 'C1')
+    assert_equal '#dev', labeler.label(@workspace, 'C1')
     @channels.clear
-    assert_equal '#eert', labeler.label(@workspace, 'C1')
+    assert_equal '#dev', labeler.label(@workspace, 'C1')
   end
 
   def test_group_dm_is_not_cached_as_a_name
@@ -43,11 +43,11 @@ class HuddleChannelLabelTest < Minitest::Test
   end
 
   def test_named_group_dm_shows_its_name_without_caching_it
-    @channels['C0C8TMPUV3P'] = { 'id' => 'C0C8TMPUV3P', 'is_mpim' => true, 'name' => 'ifams review',
+    @channels['C0123ABCDEF'] = { 'id' => 'C0123ABCDEF', 'is_mpim' => true, 'name' => 'project alpha',
                                  'properties' => { 'has_custom_mpdm_name' => true } }
 
-    assert_equal '#ifams review', labeler.label(@workspace, 'C0C8TMPUV3P')
-    assert_nil @cache.get_channel_id(@workspace.name, 'ifams review')
+    assert_equal '#project alpha', labeler.label(@workspace, 'C0123ABCDEF')
+    assert_nil @cache.get_channel_id(@workspace.name, 'project alpha')
   end
 
   def test_blank_name

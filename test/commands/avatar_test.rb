@@ -3,8 +3,8 @@
 require 'test_helper'
 
 class AvatarCommandTest < Minitest::Test
-  USER_ID = 'U04NLHAKX6V'
-  OTHER_ID = 'U07B2C3D4E5'
+  USER_ID = 'U0123ABCDEF'
+  OTHER_ID = 'U0123EFGHIJ'
 
   def setup
     @mock_client = MockApiClient.new

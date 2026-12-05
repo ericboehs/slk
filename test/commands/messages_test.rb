@@ -204,13 +204,13 @@ class MessagesCommandTest < Minitest::Test
 
   # JSON channel_name
   def test_json_channel_name_for_named_group_dm
-    stub_history_and_info('is_mpim' => true, 'name' => 'ifams review',
+    stub_history_and_info('is_mpim' => true, 'name' => 'project alpha',
                           'properties' => { 'has_custom_mpdm_name' => true })
-    command = build_command(['#ifams review', '--json'])
+    command = build_command(['#project alpha', '--json'])
     stub_target_resolver(command)
 
     assert_equal 0, command.execute
-    assert_equal 'ifams review', JSON.parse(@io.string).first['channel_name']
+    assert_equal 'project alpha', JSON.parse(@io.string).first['channel_name']
   end
 
   def test_json_channel_name_for_unnamed_group_dm_lists_members

@@ -72,7 +72,7 @@ class ProfileFormatterTest < Minitest::Test
   def test_full_groups_into_sections
     fields = [
       make_field(label: 'Supervisor', value: 'U2', type: 'user', section_id: 'S_people'),
-      make_field(label: 'Program', value: 'EERT', type: 'text', section_id: 'S_about')
+      make_field(label: 'Program', value: 'ACME', type: 'text', section_id: 'S_about')
     ]
     referenced = make_profile(user_id: 'U2', real_name: 'Boss', display_name: 'boss',
                               title: nil, email: nil, phone: nil, pronouns: nil)
@@ -83,7 +83,7 @@ class ProfileFormatterTest < Minitest::Test
     assert_includes out, 'Contact information'
     assert_includes out, 'People'
     assert_includes out, 'About me'
-    assert_includes out, 'Program  EERT'
+    assert_includes out, 'Program  ACME'
   end
 
   def test_full_external_user_skips_sections

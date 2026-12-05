@@ -39,12 +39,12 @@ class SearchFormatterTest < Minitest::Test
   end
 
   def test_display_result_for_named_group_dm_shows_its_name
-    result = build_search_result(channel_type: 'mpim', channel_id: 'C0C8TMPUV3P', channel_name: 'ifams review')
+    result = build_search_result(channel_type: 'mpim', channel_id: 'C0123ABCDEF', channel_name: 'project alpha')
 
     @formatter.display_result(result, @workspace)
 
-    assert_includes @io.string, '#ifams review john.doe:'
-    refute_includes @io.string, '<@ifams review>'
+    assert_includes @io.string, '#project alpha john.doe:'
+    refute_includes @io.string, '<@project alpha>'
     refute_includes @io.string, 'resolved_'
   end
 

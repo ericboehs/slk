@@ -4,7 +4,7 @@ module Slk
   module Services
     # Header label for a group DM in unread and catchup (conversation and
     # thread headers). A named group DM
-    # shows its name ("#ifams review"); any other shows the people in it
+    # shows its name ("#project alpha"); any other shows the people in it
     # besides you ("@Ada Lovelace, Grace Hopper") rather than the opaque
     # mpdm-* slug. One conversations.info per chat, remembered for the run.
     class GroupDmLabel

@@ -175,9 +175,9 @@ class UnreadCommandTest < Minitest::Test
   end
 
   def test_show_with_named_group_dm
-    stub_unread_group_dm('name' => 'ifams review', 'properties' => { 'has_custom_mpdm_name' => true })
+    stub_unread_group_dm('name' => 'project alpha', 'properties' => { 'has_custom_mpdm_name' => true })
     assert_equal 0, execute_with_args([])
-    assert_includes io_string, '#ifams review (2 mentions)'
+    assert_includes io_string, '#project alpha (2 mentions)'
     assert_includes io_string, 'hi'
     refute_includes io_string, 'No unread messages'
   end
@@ -192,19 +192,19 @@ class UnreadCommandTest < Minitest::Test
   end
 
   def test_muted_group_dm_is_hidden_unless_muted_flag
-    stub_unread_group_dm('name' => 'ifams review')
-    @mock_client.stub('users.prefs.get', { 'prefs' => { 'muted_channels' => 'C0C8TMPUV3P' } })
+    stub_unread_group_dm('name' => 'project alpha')
+    @mock_client.stub('users.prefs.get', { 'prefs' => { 'muted_channels' => 'C0123ABCDEF' } })
     assert_equal 0, execute_with_args([])
-    refute_includes io_string, 'ifams review'
+    refute_includes io_string, 'project alpha'
     assert_equal 0, execute_with_args(['--muted'])
-    assert_includes io_string, '#ifams review'
+    assert_includes io_string, '#project alpha'
   end
 
   def test_json_lists_group_dms_with_label
-    stub_unread_group_dm('name' => 'ifams review')
+    stub_unread_group_dm('name' => 'project alpha')
     assert_equal 0, execute_with_args(['--json'])
     group_dms = JSON.parse(io_string)['group_dms']
-    assert_equal [{ 'id' => 'C0C8TMPUV3P', 'mentions' => 2, 'label' => '#ifams review', 'latest' => '1.0' }], group_dms
+    assert_equal [{ 'id' => 'C0123ABCDEF', 'mentions' => 2, 'label' => '#project alpha', 'latest' => '1.0' }], group_dms
   end
 
   def test_dm_only_does_not_claim_no_unread_messages
@@ -214,11 +214,11 @@ class UnreadCommandTest < Minitest::Test
   end
 
   def test_clear_all_marks_group_dms
-    stub_unread_group_dm('name' => 'ifams review')
+    stub_unread_group_dm('name' => 'project alpha')
     assert_equal 0, execute_with_args(['clear'])
     assert_includes io_string, 'Cleared 0 DMs, 1 group DMs, 0 channels and 0 threads on test'
     mark = @mock_client.calls.find { |c| c[:method] == 'conversations.mark' }
-    assert_equal 'C0C8TMPUV3P', mark[:params][:channel]
+    assert_equal 'C0123ABCDEF', mark[:params][:channel]
   end
 
   def test_json_output_with_dm
@@ -323,12 +323,12 @@ class UnreadCommandTest < Minitest::Test
   def test_clear_named_group_dm_by_name
     @mock_client.stub('users.conversations', {
                         'ok' => true,
-                        'channels' => [{ 'id' => 'C0C8TMPUV3P', 'name' => 'ifams review', 'is_mpim' => true }]
+                        'channels' => [{ 'id' => 'C0123ABCDEF', 'name' => 'project alpha', 'is_mpim' => true }]
                       })
-    assert_equal 0, execute_with_args(['clear', '#ifams review'])
-    assert_includes io_string, 'Marked #ifams review as read on test'
+    assert_equal 0, execute_with_args(['clear', '#project alpha'])
+    assert_includes io_string, 'Marked #project alpha as read on test'
     mark = @mock_client.calls.find { |c| c[:method] == 'conversations.mark' }
-    assert_equal 'C0C8TMPUV3P', mark[:params][:channel]
+    assert_equal 'C0123ABCDEF', mark[:params][:channel]
   end
 
   def test_clear_channel_not_found
@@ -445,12 +445,12 @@ class UnreadCommandTest < Minitest::Test
   def stub_unread_group_dm(channel)
     @mock_client.stub('client.counts', {
                         'ok' => true, 'channels' => [], 'ims' => [],
-                        'mpims' => [{ 'id' => 'C0C8TMPUV3P', 'has_unreads' => true, 'mention_count' => 2,
+                        'mpims' => [{ 'id' => 'C0123ABCDEF', 'has_unreads' => true, 'mention_count' => 2,
                                       'latest' => '1.0' }]
                       })
     @mock_client.stub('conversations.info', {
                         'ok' => true,
-                        'channel' => { 'id' => 'C0C8TMPUV3P', 'is_mpim' => true,
+                        'channel' => { 'id' => 'C0123ABCDEF', 'is_mpim' => true,
                                        'members' => %w[U1 U2 U3] }.merge(channel)
                       })
     @mock_client.stub('auth.test', { 'ok' => true, 'user_id' => 'U1' })

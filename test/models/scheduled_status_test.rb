@@ -5,9 +5,9 @@ require 'test_helper'
 class ScheduledStatusTest < Minitest::Test
   def api_payload(overrides = {})
     {
-      'id' => 'CS0BMQDDGWTU',
-      'user_id' => 'U01B0634XFT',
-      'text' => 'Vet Appt',
+      'id' => 'CS0123ABCDEF',
+      'user_id' => 'U0123KLMNOP',
+      'text' => 'Dentist Appt',
       'emoji' => ':paw_prints:',
       'duration' => 'custom',
       'is_active' => false,
@@ -25,8 +25,8 @@ class ScheduledStatusTest < Minitest::Test
   def test_from_api_maps_fields
     status = build
 
-    assert_equal 'CS0BMQDDGWTU', status.id
-    assert_equal 'Vet Appt', status.text
+    assert_equal 'CS0123ABCDEF', status.id
+    assert_equal 'Dentist Appt', status.text
     assert_equal ':paw_prints:', status.emoji
     refute status.dnd
     refute status.active
@@ -60,7 +60,7 @@ class ScheduledStatusTest < Minitest::Test
   # a plausible-looking record with an empty id — one that prints as a blank
   # line and never matches the id a caller is searching for.
   def test_from_api_rejects_payloads_it_cannot_identify
-    [nil, 'CS0BMQDDGWTU', [], {}, { 'id' => '' }, { 'text' => 'Vet Appt' }].each do |payload|
+    [nil, 'CS0123ABCDEF', [], {}, { 'id' => '' }, { 'text' => 'Dentist Appt' }].each do |payload|
       error = assert_raises(Slk::ApiError) { Slk::Models::ScheduledStatus.from_api(payload) }
 
       assert_equal :malformed_scheduled_status, error.code
@@ -114,17 +114,17 @@ class ScheduledStatusTest < Minitest::Test
     string = build.to_s
 
     assert_includes string, ':paw_prints:'
-    assert_includes string, 'Vet Appt'
+    assert_includes string, 'Dentist Appt'
     assert_includes string, '1:30pm'
   end
 
   def test_to_s_omits_blank_emoji_and_text
-    assert_equal build('emoji' => '').to_s, "Vet Appt (#{build.window})"
-    refute_includes build('text' => '').to_s, 'Vet Appt'
+    assert_equal build('emoji' => '').to_s, "Dentist Appt (#{build.window})"
+    refute_includes build('text' => '').to_s, 'Dentist Appt'
   end
 
   def test_to_s_without_a_window
-    assert_equal ':paw_prints: Vet Appt', build('date_scheduled' => 0, 'date_expire' => 0).to_s
+    assert_equal ':paw_prints: Dentist Appt', build('date_scheduled' => 0, 'date_expire' => 0).to_s
   end
 
   def test_to_s_flags_dnd

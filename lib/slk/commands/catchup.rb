@@ -91,7 +91,7 @@ module Slk
       private
 
       # Catchup defaults to every workspace, but -w names one: let it win, or
-      # `slk catchup -w oddball` quietly walks (or batch-clears) all of them.
+      # `slk catchup -w acme` quietly walks (or batch-clears) all of them.
       def target_workspaces
         return [runner.workspace(@options[:workspace])] if @options[:workspace]
 

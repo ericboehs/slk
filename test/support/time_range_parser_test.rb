@@ -255,7 +255,7 @@ class TimeRangeParserTest < Minitest::Test
 
   def test_match_rejects_non_ranges
     refute Slk::Support::TimeRangeParser.match?(':paw_prints:')
-    refute Slk::Support::TimeRangeParser.match?('Vet Appt')
+    refute Slk::Support::TimeRangeParser.match?('Dentist Appt')
     refute Slk::Support::TimeRangeParser.match?('2h')
   end
 end

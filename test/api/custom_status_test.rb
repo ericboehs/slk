@@ -11,8 +11,8 @@ class CustomStatusApiTest < Minitest::Test
 
   def scheduled_payload(overrides = {})
     {
-      'id' => 'CS0BMQDDGWTU',
-      'text' => 'Vet Appt',
+      'id' => 'CS0123ABCDEF',
+      'text' => 'Dentist Appt',
       'emoji' => ':paw_prints:',
       'is_dnd' => false,
       'is_active' => false,
@@ -57,7 +57,7 @@ class CustomStatusApiTest < Minitest::Test
 
     assert_equal 1, scheduled.size
     assert_instance_of Slk::Models::ScheduledStatus, scheduled.first
-    assert_equal 'CS0BMQDDGWTU', scheduled.first.id
+    assert_equal 'CS0123ABCDEF', scheduled.first.id
   end
 
   def test_scheduled_returns_empty_for_an_empty_section
@@ -79,11 +79,11 @@ class CustomStatusApiTest < Minitest::Test
   def test_schedule_sends_required_fields
     @mock_client.stub('users.customStatus.schedule', { 'ok' => true, 'scheduled_status' => scheduled_payload })
 
-    @api.schedule(text: 'Vet Appt', emoji: ':paw_prints:', date_scheduled: 1_785_781_800)
+    @api.schedule(text: 'Dentist Appt', emoji: ':paw_prints:', date_scheduled: 1_785_781_800)
 
     params = @mock_client.calls.last[:params]
     assert_equal 'users.customStatus.schedule', @mock_client.calls.last[:method]
-    assert_equal 'Vet Appt', params[:text]
+    assert_equal 'Dentist Appt', params[:text]
     assert_equal ':paw_prints:', params[:emoji]
     assert_equal '1785781800', params[:date_scheduled]
   end
@@ -94,7 +94,7 @@ class CustomStatusApiTest < Minitest::Test
     @mock_client.stub('users.customStatus.schedule', { 'ok' => true })
 
     error = assert_raises(Slk::ApiError) do
-      @api.schedule(text: 'Vet Appt', emoji: ':paw_prints:', date_scheduled: 1_785_781_800)
+      @api.schedule(text: 'Dentist Appt', emoji: ':paw_prints:', date_scheduled: 1_785_781_800)
     end
     assert_equal :malformed_schedule_response, error.code
   end
@@ -104,14 +104,14 @@ class CustomStatusApiTest < Minitest::Test
                       { 'ok' => true, 'scheduled_status' => scheduled_payload.merge('id' => '') })
 
     assert_raises(Slk::ApiError) do
-      @api.schedule(text: 'Vet Appt', emoji: ':paw_prints:', date_scheduled: 1_785_781_800)
+      @api.schedule(text: 'Dentist Appt', emoji: ':paw_prints:', date_scheduled: 1_785_781_800)
     end
   end
 
   def test_schedule_includes_expiry_when_given
     @mock_client.stub('users.customStatus.schedule', { 'ok' => true, 'scheduled_status' => scheduled_payload })
 
-    @api.schedule(text: 'Vet Appt', emoji: ':paw_prints:',
+    @api.schedule(text: 'Dentist Appt', emoji: ':paw_prints:',
                   date_scheduled: 1_785_781_800, date_expire: 1_785_789_000)
 
     assert_equal '1785789000', @mock_client.calls.last[:params][:date_expire]
@@ -120,7 +120,7 @@ class CustomStatusApiTest < Minitest::Test
   def test_schedule_omits_expiry_when_absent
     @mock_client.stub('users.customStatus.schedule', { 'ok' => true, 'scheduled_status' => scheduled_payload })
 
-    @api.schedule(text: 'Vet Appt', emoji: ':paw_prints:', date_scheduled: 1_785_781_800)
+    @api.schedule(text: 'Dentist Appt', emoji: ':paw_prints:', date_scheduled: 1_785_781_800)
 
     refute @mock_client.calls.last[:params].key?(:date_expire)
   end
@@ -138,21 +138,21 @@ class CustomStatusApiTest < Minitest::Test
   def test_schedule_returns_the_created_model
     @mock_client.stub('users.customStatus.schedule', { 'ok' => true, 'scheduled_status' => scheduled_payload })
 
-    result = @api.schedule(text: 'Vet Appt', emoji: ':paw_prints:', date_scheduled: 1_785_781_800)
+    result = @api.schedule(text: 'Dentist Appt', emoji: ':paw_prints:', date_scheduled: 1_785_781_800)
 
     assert_instance_of Slk::Models::ScheduledStatus, result
-    assert_equal 'CS0BMQDDGWTU', result.id
+    assert_equal 'CS0123ABCDEF', result.id
   end
 
   def test_delete_scheduled_sends_the_id
     @mock_client.stub('users.customStatus.deleteScheduled', { 'ok' => true })
     @mock_client.stub('users.customStatus.list', { 'ok' => true, 'scheduled_statuses' => [] })
 
-    @api.delete_scheduled('CS0BMQDDGWTU')
+    @api.delete_scheduled('CS0123ABCDEF')
 
     call = @mock_client.calls.find { |c| c[:method] == 'users.customStatus.deleteScheduled' }
 
-    assert_equal 'CS0BMQDDGWTU', call[:params][:custom_status_id]
+    assert_equal 'CS0123ABCDEF', call[:params][:custom_status_id]
   end
 
   # An ok response says the request was accepted, not that anything was
@@ -160,9 +160,9 @@ class CustomStatusApiTest < Minitest::Test
   def test_delete_scheduled_raises_when_the_status_survives
     @mock_client.stub('users.customStatus.deleteScheduled', { 'ok' => true })
     @mock_client.stub('users.customStatus.list',
-                      { 'ok' => true, 'scheduled_statuses' => [{ 'id' => 'CS0BMQDDGWTU' }] })
+                      { 'ok' => true, 'scheduled_statuses' => [{ 'id' => 'CS0123ABCDEF' }] })
 
-    error = assert_raises(Slk::ApiError) { @api.delete_scheduled('CS0BMQDDGWTU') }
+    error = assert_raises(Slk::ApiError) { @api.delete_scheduled('CS0123ABCDEF') }
 
     assert_equal :delete_not_applied, error.code
     assert_includes error.message, 'is still scheduled'
@@ -172,7 +172,7 @@ class CustomStatusApiTest < Minitest::Test
     @mock_client.stub('users.customStatus.deleteScheduled', { 'ok' => true })
     @mock_client.stub('users.customStatus.list', { 'ok' => true, 'scheduled_statuses' => [] })
 
-    assert_equal [:cancelled, nil], @api.delete_scheduled('CS0BMQDDGWTU')
+    assert_equal [:cancelled, nil], @api.delete_scheduled('CS0123ABCDEF')
   end
 
   # The delete was already accepted; only the read that would have proved it
@@ -182,7 +182,7 @@ class CustomStatusApiTest < Minitest::Test
     @mock_client.stub('users.customStatus.deleteScheduled', { 'ok' => true })
     @mock_client.stub('users.customStatus.list', Slk::ApiError.new('network error', code: :network_error))
 
-    outcome, reason = @api.delete_scheduled('CS0BMQDDGWTU')
+    outcome, reason = @api.delete_scheduled('CS0123ABCDEF')
 
     assert_equal :unconfirmed, outcome
     assert_includes reason, 'network error'
@@ -194,7 +194,7 @@ class CustomStatusApiTest < Minitest::Test
     @mock_client.stub('users.customStatus.deleteScheduled', { 'ok' => true })
     @mock_client.stub('users.customStatus.list', { 'ok' => true })
 
-    outcome, = @api.delete_scheduled('CS0BMQDDGWTU')
+    outcome, = @api.delete_scheduled('CS0123ABCDEF')
 
     assert_equal :unconfirmed, outcome
   end
@@ -206,7 +206,7 @@ class CustomStatusApiTest < Minitest::Test
     @mock_client.stub('users.customStatus.deleteScheduled', { 'ok' => true })
     @mock_client.stub('users.customStatus.list', Slk::RateLimitError.new('ratelimited', retry_after: 30))
 
-    outcome, = @api.delete_scheduled('CS0BMQDDGWTU')
+    outcome, = @api.delete_scheduled('CS0123ABCDEF')
 
     assert_equal :unconfirmed, outcome
   end
@@ -217,7 +217,7 @@ class CustomStatusApiTest < Minitest::Test
     @mock_client.stub('users.customStatus.schedule', { 'ok' => true, 'scheduled_status' => {} })
 
     error = assert_raises(Slk::ApiError) do
-      @api.schedule(text: 'Vet Appt', emoji: ':paw_prints:', date_scheduled: 1_785_781_800)
+      @api.schedule(text: 'Dentist Appt', emoji: ':paw_prints:', date_scheduled: 1_785_781_800)
     end
 
     assert_equal :malformed_schedule_response, error.code

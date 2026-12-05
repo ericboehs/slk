@@ -11,7 +11,7 @@ module Slk
       include Support::InlineImages
 
       SCHEDULE_USAGE = 'Usage: slk status schedule "<text>" [:emoji:] <start-end> | --start WHEN [--end WHEN]'
-      MISSING_RANGE = 'Missing time range. Example: slk status schedule "Vet Appt" :paw_prints: 1:30p-3:30p ' \
+      MISSING_RANGE = 'Missing time range. Example: slk status schedule "Dentist Appt" :paw_prints: 1:30p-3:30p ' \
                       '(or --start/--end for a multi-day window).'
 
       def execute
@@ -93,13 +93,13 @@ module Slk
 
       def add_scheduling_section(help)
         help.section('SCHEDULING') do |s|
-          s.example('slk status schedule "Vet Appt" :paw_prints: 1:30p-3:30p', 'Schedule for later')
+          s.example('slk status schedule "Dentist Appt" :paw_prints: 1:30p-3:30p', 'Schedule for later')
           s.example('slk status schedule "OOO" :palm_tree: 2026-08-04 9:00-17:00')
           s.example('slk status schedule "OOO" :palm_tree: --start "2026-08-12 8a" --end "2026-08-14 5p"',
                     'Span multiple days')
           s.example('slk status schedule "Heads down" :no_bell: --start 2p', 'No end; stays until cleared')
           s.example('slk status scheduled', 'List pending scheduled statuses')
-          s.example('slk status unschedule CS0BMQDDGWTU', 'Cancel a scheduled status')
+          s.example('slk status unschedule CS0123ABCDEF', 'Cancel a scheduled status')
         end
       end
 
