@@ -61,7 +61,8 @@ class ReactCommandTest < Minitest::Test
       '❤️' => 'heart', '❤' => 'heart', '👍' => '+1', '👎' => '-1',
       '😂' => 'joy', '🙏' => 'pray', '✨' => 'sparkles', '💯' => '100',
       '🤔' => 'thinking_face', '👏' => 'clap', '✅' => 'white_check_mark',
-      '🙌' => 'raised_hands', '👋' => 'wave', '👌' => 'ok_hand', '💪' => 'muscle'
+      '🙌' => 'raised_hands', '👋' => 'wave', '👌' => 'ok_hand', '💪' => 'muscle',
+      '🚶' => 'walking'
     }.each do |unicode, name|
       @io.truncate(0)
       @io.rewind

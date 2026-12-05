@@ -121,6 +121,25 @@ class SendCommandTest < Minitest::Test
     assert_equal '1764878120.441900', call[:params][:thread_ts]
   end
 
+  def test_refuses_stdin_without_yes
+    stdin = FakeTty.new("line 1\nline 2\n")
+    cmd = build_command(['C123', '--stdin'], input: stdin)
+
+    err = assert_raises(Slk::UsageError) { cmd.execute }
+    assert_includes err.message, '--stdin'
+    assert_includes err.message, '--yes'
+    assert_equal 0, stdin.pos, 'stdin should not be consumed'
+    assert_empty @mock_client.calls
+  end
+
+  def test_stdin_is_allowed_with_dry_run
+    cmd = build_command(['C123', '--stdin', '--dry-run'], input: StringIO.new('preview me'))
+
+    assert_equal 0, cmd.execute
+    assert_includes @io.string, 'preview me'
+    assert_empty @mock_client.calls
+  end
+
   def test_rejects_broadcast_without_thread
     cmd = build_command(['C123', 'hello', '--broadcast', '--yes'])
 
@@ -187,6 +206,13 @@ class SendCommandTest < Minitest::Test
     assert_raises(Slk::ConfigError) { cmd.execute }
   end
 
+  def test_unknown_workspace_keeps_the_workspace_error
+    cmd = build_command(['C123', 'hi', '-w', 'bogus', '--yes'])
+
+    err = assert_raises(Slk::ConfigError) { cmd.execute }
+    assert_includes err.message, 'Unknown workspace: bogus'
+  end
+
   private
 
   def build_command(args, input: StringIO.new)
@@ -203,7 +229,11 @@ class SendCommandTest < Minitest::Test
     config.define_singleton_method(:on_warning=) { |_| nil }
 
     token_store = Object.new
-    token_store.define_singleton_method(:workspace) { |_| ws }
+    token_store.define_singleton_method(:workspace) do |name|
+      raise Slk::ConfigError, "Unknown workspace: #{name}" if name && name != ws.name
+
+      ws
+    end
     token_store.define_singleton_method(:empty?) { false }
     token_store.define_singleton_method(:on_warning=) { |_| nil }
 

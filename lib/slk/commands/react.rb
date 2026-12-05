@@ -18,7 +18,7 @@ module Slk
       # `thinking` for `thinking_face`, `party-blob` for `tada`), so reversing
       # it first-wins picks names Slack does not accept. These win over it.
       CANONICAL_REACTION_NAMES = {
-        '👍' => '+1', '👎' => '-1', '🎉' => 'tada', '🤔' => 'thinking_face'
+        '👍' => '+1', '👎' => '-1', '🎉' => 'tada', '🤔' => 'thinking_face', '🚶' => 'walking'
       }.freeze
 
       UNICODE_TO_NAME = begin

@@ -21,6 +21,8 @@ module Slk
         return result if result
 
         reject_all_workspaces!('send')
+        ensure_can_confirm!(REFUSAL, input: @input) unless @options[:dry_run]
+        reject_stdin_without_yes!
         req = build_request
         return run_dry_run(req) if @options[:dry_run]
 
@@ -92,6 +94,14 @@ module Slk
         raise UsageError, 'Usage: slk send <target> <message> (or pass --stdin)' if rest.empty?
 
         rest.join(' ')
+      end
+
+      # The body arrives on stdin, so the confirmation prompt would consume it
+      # instead of an answer. --yes is the only way to send one non-interactively.
+      def reject_stdin_without_yes!
+        return unless @options[:stdin] && !@options[:yes] && !@options[:dry_run]
+
+        raise UsageError, '--stdin needs --yes: the confirmation prompt cannot read from stdin.'
       end
 
       def resolve_send_target(target)
@@ -201,7 +211,7 @@ module Slk
         help.section('OPTIONS') do |s|
           s.option('-t, --thread TS', 'Reply to thread timestamp')
           s.option('--broadcast', 'Also post thread reply to the channel')
-          s.option('--stdin', 'Read message body from stdin')
+          s.option('--stdin', 'Read message body from stdin (requires --yes)')
           s.option('--dry-run', 'Resolve target and preview without sending')
           s.option('-y, --yes', 'Send without interactive confirmation (required off-TTY)')
           s.option('-w, --workspace NAME', 'Workspace to send in')

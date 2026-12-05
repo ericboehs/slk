@@ -30,9 +30,11 @@ module Slk
       def workspace_for_resolution
         return runner.workspace(@options[:workspace]) if @options[:workspace]
 
-        runner.workspace
-      rescue ConfigError
-        nil
+        begin
+          runner.workspace
+        rescue ConfigError
+          nil
+        end
       end
 
       def channel_display(workspace, channel_id, raw_target)
