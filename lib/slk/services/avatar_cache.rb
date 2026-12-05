@@ -1,0 +1,255 @@
+# frozen_string_literal: true
+
+module Slk
+  module Services
+    # Caches Slack profile avatars under <cache>/images as
+    # avatar-<USER_ID>.<ext>, so a widget or a second command can reuse the
+    # file instead of asking Slack again.
+    # rubocop:disable Metrics/ClassLength
+    class AvatarCache
+      # User, bot, and workspace ids all reach users.info. Anything else is a
+      # typo or a path, and has no business being joined onto a cache path.
+      USER_ID_PATTERN = /\A[UWBA][A-Z0-9]{7,15}\z/
+
+      # image_72 is a few KB and sharp enough at the size a terminal shows it.
+      # The rest are fallbacks for someone whose profile only filled in one.
+      IMAGE_SIZES = %w[image_72 image_48 image_192 image_32].freeze
+      EXTENSIONS = %w[jpg jpeg png webp gif].freeze
+      EXTENSION_BY_TYPE = {
+        'image/jpeg' => 'jpg', 'image/jpg' => 'jpg', 'image/png' => 'png',
+        'image/webp' => 'webp', 'image/gif' => 'gif'
+      }.freeze
+      MIME_BY_EXTENSION = {
+        'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png',
+        'webp' => 'image/webp', 'gif' => 'image/gif'
+      }.freeze
+
+      MAX_REDIRECTS = 3
+      MAX_BYTES = 256 * 1024
+      TIMEOUT = 10
+
+      NETWORK_ERRORS = [
+        SocketError,
+        Errno::ECONNREFUSED,
+        Errno::ETIMEDOUT,
+        Net::OpenTimeout,
+        Net::ReadTimeout,
+        OpenSSL::SSL::SSLError
+      ].freeze
+
+      def initialize(api_client:, paths: nil, on_debug: nil)
+        @api_client = api_client
+        @paths = paths || Support::XdgPaths.new
+        @on_debug = on_debug
+        @users_apis = {}
+      end
+
+      def images_dir
+        File.join(@paths.cache_dir, 'images')
+      end
+
+      # The cached file for this user, or nil. A symlink is not a cache entry:
+      # whatever it points at was not written here.
+      def cached_path(user_id)
+        return nil unless valid_user_id?(user_id)
+
+        EXTENSIONS.each do |ext|
+          path = avatar_path(user_id, ext)
+          return path if cached_file?(path)
+        end
+        nil
+      end
+
+      # Download the avatar for user_id unless it is already cached.
+      # Returns the local path, or nil when the user has no avatar and nothing
+      # is cached already. A refresh that fails keeps the copy it had.
+      def fetch(workspace, user_id, refresh: false)
+        return nil unless valid_user_id?(user_id)
+
+        existing = cached_path(user_id)
+        return existing if existing && !refresh
+
+        url = avatar_url(workspace, user_id)
+        downloaded = url && download(url)
+        return existing unless downloaded
+
+        write(user_id, *downloaded) || existing
+      end
+
+      # A cached avatar as a data: URI, which is what an HTML canvas widget
+      # needs and what a terminal cannot load from a path it does not share.
+      def data_uri(path)
+        return nil unless path && File.file?(path)
+
+        mime = mime_type(path)
+        return nil unless mime
+
+        "data:#{mime};base64,#{[File.binread(path)].pack('m0')}"
+      rescue SystemCallError, IOError
+        nil
+      end
+
+      def mime_type(path)
+        MIME_BY_EXTENSION[File.extname(path).delete('.').downcase]
+      end
+
+      private
+
+      def valid_user_id?(user_id)
+        user_id.to_s.match?(USER_ID_PATTERN)
+      end
+
+      def avatar_path(user_id, ext)
+        File.join(images_dir, "avatar-#{user_id}.#{ext}")
+      end
+
+      def cached_file?(path)
+        stat = File.lstat(path)
+        stat.file? && stat.size.positive?
+      rescue SystemCallError
+        false
+      end
+
+      def users_api(workspace)
+        @users_apis[workspace.name] ||= Api::Users.new(@api_client, workspace, on_debug: @on_debug)
+      end
+
+      def avatar_url(workspace, user_id)
+        info = users_api(workspace).info(user_id)
+        profile = info.is_a?(Hash) ? info.dig('user', 'profile') : nil
+        return nil unless profile.is_a?(Hash)
+
+        IMAGE_SIZES.map { |size| profile[size].to_s.strip }.find { |url| !url.empty? }
+      end
+
+      # Returns [bytes, extension] for the first hop that answers with an
+      # image, or nil. Only https is followed: the first URL comes from Slack,
+      # but the last one after a redirect does not have to, so each hop is
+      # checked rather than only the first.
+      def download(url)
+        uri = https_uri(url)
+
+        (MAX_REDIRECTS + 1).times do
+          response = uri && request(uri)
+          return nil unless response
+          return image_body(response) if response.is_a?(Net::HTTPSuccess)
+          return nil unless redirect?(response)
+
+          uri = https_uri(resolve_redirect(uri, response['location']))
+        end
+
+        debug("Gave up on redirects for #{url}")
+        nil
+      end
+
+      def redirect?(response)
+        response.is_a?(Net::HTTPRedirection) && !response['location'].to_s.empty?
+      end
+
+      def https_uri(value)
+        return nil if value.to_s.empty?
+
+        uri = URI.parse(value.to_s)
+        return uri if uri.is_a?(URI::HTTPS) && uri.host
+
+        debug("Refusing non-HTTPS avatar URL: #{value}")
+        nil
+      rescue URI::InvalidURIError
+        nil
+      end
+
+      def resolve_redirect(uri, location)
+        return nil if location.to_s.empty?
+
+        URI.join(uri.to_s, location).to_s
+      rescue URI::InvalidURIError
+        nil
+      end
+
+      def request(uri)
+        build_http_client(uri).request(Net::HTTP::Get.new(uri))
+      rescue *NETWORK_ERRORS, SystemCallError => e
+        debug("Failed to download avatar: #{e.message}")
+        nil
+      end
+
+      def image_body(response)
+        ext = EXTENSION_BY_TYPE[content_type(response)]
+        return nil unless ext
+
+        body = response.body.to_s
+        return nil if body.empty? || body.bytesize > MAX_BYTES
+
+        [body, ext]
+      end
+
+      def content_type(response)
+        response['Content-Type'].to_s.split(';').first.to_s.strip.downcase
+      end
+
+      def write(user_id, bytes, ext)
+        path = avatar_path(user_id, ext)
+        return nil unless prepare_images_dir && write_temp_file(path, bytes)
+
+        remove_stale(user_id, ext)
+        debug("Cached #{File.basename(path)} (#{bytes.bytesize} bytes)")
+        path
+      end
+
+      # A temp file renamed into place, so a reader never sees a half-written
+      # avatar, and created 0600 so nobody else can read it.
+      def write_temp_file(path, bytes)
+        temp = "#{path}.#{Process.pid}.tmp"
+        File.open(temp, File::WRONLY | File::CREAT | File::TRUNC | File::BINARY, 0o600) do |file|
+          file.write(bytes)
+        end
+        File.rename(temp, path)
+        true
+      rescue SystemCallError, IOError => e
+        debug("Failed to cache avatar: #{e.message}")
+        FileUtils.rm_f(temp)
+        false
+      end
+
+      def prepare_images_dir
+        dir = images_dir
+        FileUtils.mkdir_p(dir)
+        # mkdir_p honours the umask, which can leave the directory wider than
+        # the 0700 a cache of other people's faces is meant to be.
+        File.chmod(0o700, dir)
+        true
+      rescue SystemCallError => e
+        debug("Could not prepare the avatar cache directory: #{e.message}")
+        false
+      end
+
+      # A refreshed avatar can come back in a different format. Keeping the old
+      # extension would make cached_path depend on the order it looks in.
+      def remove_stale(user_id, keep_ext)
+        (EXTENSIONS - [keep_ext]).each { |ext| remove_avatar(user_id, ext) }
+      end
+
+      def remove_avatar(user_id, ext)
+        FileUtils.rm_f(avatar_path(user_id, ext))
+      rescue SystemCallError => e
+        debug("Could not remove stale avatar: #{e.message}")
+      end
+
+      def build_http_client(uri)
+        http = Net::HTTP.new(uri.host, uri.port)
+        http.use_ssl = true
+        http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+        http.cert_store = OpenSSL::X509::Store.new
+        http.cert_store.set_default_paths
+        http.open_timeout = TIMEOUT
+        http.read_timeout = TIMEOUT
+        http
+      end
+
+      def debug(message)
+        @on_debug&.call(message)
+      end
+    end
+    # rubocop:enable Metrics/ClassLength
+  end
+end

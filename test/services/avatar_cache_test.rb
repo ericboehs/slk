@@ -1,0 +1,449 @@
+# frozen_string_literal: true
+
+require 'test_helper'
+
+class AvatarCacheTest < Minitest::Test
+  USER_ID = 'U04NLHAKX6V'
+
+  def setup
+    @mock_client = MockApiClient.new
+  end
+
+  def test_fetch_downloads_avatar_and_returns_path
+    with_temp_config do |dir|
+      stub_avatar_profile
+      captured = []
+      with_stub_http(http_success('PNG_DATA'), capture: captured) do
+        path = build_cache.fetch(workspace, USER_ID)
+
+        assert_equal File.join(images_dir(dir), "avatar-#{USER_ID}.png"), path
+        assert_equal 'PNG_DATA', File.binread(path)
+        assert_equal ['/avatar-72.png'], captured
+      end
+    end
+  end
+
+  def test_fetch_returns_cached_path_without_asking_slack
+    with_temp_config do |dir|
+      write_avatar(dir, "#{USER_ID}.jpg", 'CACHED')
+
+      path = build_cache.fetch(workspace, USER_ID)
+
+      assert_equal File.join(images_dir(dir), "avatar-#{USER_ID}.jpg"), path
+      assert_empty @mock_client.calls
+    end
+  end
+
+  def test_fetch_prefers_image_72_then_falls_back
+    with_temp_config do |dir|
+      stub_profile_avatars('image_72' => '', 'image_48' => '', 'image_192' => 'https://avatars.example.com/large.png')
+      captured = []
+      with_stub_http(http_success('LARGE'), capture: captured) do
+        build_cache.fetch(workspace, USER_ID)
+
+        assert_equal ['/large.png'], captured
+      end
+      assert File.exist?(File.join(images_dir(dir), "avatar-#{USER_ID}.png"))
+    end
+  end
+
+  def test_fetch_picks_the_first_filled_size
+    with_temp_config do
+      stub_avatar_profile
+      captured = []
+      with_stub_http(http_success('DATA'), capture: captured) do
+        build_cache.fetch(workspace, USER_ID)
+      end
+
+      assert_equal ['/avatar-72.png'], captured
+    end
+  end
+
+  def test_refresh_replaces_an_avatar_with_a_different_extension
+    with_temp_config do |dir|
+      write_avatar(dir, "#{USER_ID}.jpg", 'OLD')
+      stub_avatar_profile
+      with_stub_http(http_success('NEW', content_type: 'image/png')) do
+        path = build_cache.fetch(workspace, USER_ID, refresh: true)
+
+        assert path.end_with?('.png')
+        assert_equal 'NEW', File.binread(path)
+      end
+      refute File.exist?(File.join(images_dir(dir), "avatar-#{USER_ID}.jpg")), 'stale jpg should be removed'
+    end
+  end
+
+  def test_refresh_keeps_the_cached_copy_when_the_download_fails
+    with_temp_config do |dir|
+      write_avatar(dir, "#{USER_ID}.jpg", 'OLD')
+      stub_avatar_profile
+      with_stub_http(http_failure(500)) do
+        path = build_cache.fetch(workspace, USER_ID, refresh: true)
+
+        assert path.end_with?('.jpg')
+        assert_equal 'OLD', File.binread(path)
+      end
+    end
+  end
+
+  def test_fetch_returns_nil_when_the_user_has_no_avatar
+    with_temp_config do |dir|
+      @mock_client.stub('users.info', { 'ok' => true, 'user' => { 'id' => USER_ID, 'profile' => {} } })
+
+      assert_nil build_cache.fetch(workspace, USER_ID)
+      refute Dir.exist?(images_dir(dir)), 'a user with no avatar should not create the cache directory'
+    end
+  end
+
+  def test_fetch_returns_nil_when_users_info_has_no_profile
+    with_temp_config do
+      @mock_client.stub('users.info', { 'ok' => true })
+
+      assert_nil build_cache.fetch(workspace, USER_ID)
+    end
+  end
+
+  def test_rejects_bad_user_ids
+    with_temp_config do
+      cache = build_cache
+
+      [nil, '', 'U1', '../../etc/passwd', 'U04NLHAKX6V/../x', 'u04nlhakx6v', 'X04NLHAKX6V'].each do |user_id|
+        assert_nil cache.fetch(workspace, user_id), "expected #{user_id.inspect} to be refused"
+        assert_nil cache.cached_path(user_id)
+      end
+      assert_empty @mock_client.calls
+    end
+  end
+
+  def test_rejects_non_https_avatar_url
+    with_temp_config do |dir|
+      stub_profile_avatars('image_72' => 'http://avatars.example.com/a.png')
+
+      assert_nil build_cache.fetch(workspace, USER_ID)
+      refute Dir.exist?(images_dir(dir)) && Dir.children(images_dir(dir)).any?
+    end
+  end
+
+  def test_refuses_an_unparseable_avatar_url
+    with_temp_config do
+      stub_profile_avatars('image_72' => 'https://avatars.example.com/bad uri.png')
+
+      assert_nil build_cache.fetch(workspace, USER_ID)
+    end
+  end
+
+  def test_ignores_an_unparseable_redirect
+    with_temp_config do
+      stub_avatar_profile
+
+      with_stub_http_sequence([http_redirect('http://[bad')]) do
+        assert_nil build_cache.fetch(workspace, USER_ID)
+      end
+    end
+  end
+
+  def test_refuses_a_redirect_to_http
+    with_temp_config do
+      stub_avatar_profile
+
+      with_stub_http_sequence([http_redirect('http://avatars.example.com/a.png')]) do
+        assert_nil build_cache.fetch(workspace, USER_ID)
+      end
+    end
+  end
+
+  def test_follows_https_redirects
+    with_temp_config do |dir|
+      stub_avatar_profile
+      sequence = [http_redirect('https://cdn.example.com/final.png'), http_success('FINAL')]
+
+      with_stub_http_sequence(sequence) do
+        path = build_cache.fetch(workspace, USER_ID)
+
+        assert_equal File.join(images_dir(dir), "avatar-#{USER_ID}.png"), path
+        assert_equal 'FINAL', File.binread(path)
+      end
+    end
+  end
+
+  def test_gives_up_after_too_many_redirects
+    with_temp_config do
+      stub_avatar_profile
+      hops = Array.new(Slk::Services::AvatarCache::MAX_REDIRECTS + 1) do |idx|
+        http_redirect("https://cdn.example.com/hop#{idx}.png")
+      end
+
+      with_stub_http_sequence(hops) do
+        assert_nil build_cache.fetch(workspace, USER_ID)
+      end
+    end
+  end
+
+  def test_refuses_a_body_over_the_size_limit
+    with_temp_config do
+      stub_avatar_profile
+      oversized = 'x' * (Slk::Services::AvatarCache::MAX_BYTES + 1)
+
+      with_stub_http(http_success(oversized)) do
+        assert_nil build_cache.fetch(workspace, USER_ID)
+      end
+    end
+  end
+
+  def test_refuses_a_non_image_content_type
+    with_temp_config do
+      stub_avatar_profile
+
+      with_stub_http(http_success('<html></html>', content_type: 'text/html')) do
+        assert_nil build_cache.fetch(workspace, USER_ID)
+      end
+    end
+  end
+
+  def test_refuses_an_empty_body
+    with_temp_config do
+      stub_avatar_profile
+
+      with_stub_http(http_success('')) do
+        assert_nil build_cache.fetch(workspace, USER_ID)
+      end
+    end
+  end
+
+  def test_returns_nil_on_a_network_error
+    with_temp_config do
+      stub_avatar_profile
+
+      with_stub_http_error(Errno::ECONNREFUSED) do
+        assert_nil build_cache.fetch(workspace, USER_ID)
+      end
+    end
+  end
+
+  def test_returns_nil_when_the_file_cannot_be_written
+    with_temp_config do |dir|
+      stub_avatar_profile
+
+      File.stub(:open, ->(*_args) { raise Errno::EACCES, 'denied' }) do
+        with_stub_http(http_success('DATA')) do
+          assert_nil build_cache.fetch(workspace, USER_ID)
+        end
+      end
+      refute File.exist?(File.join(images_dir(dir), "avatar-#{USER_ID}.png"))
+    end
+  end
+
+  def test_returns_nil_when_the_cache_directory_cannot_be_created
+    with_temp_config do |dir|
+      FileUtils.mkdir_p(File.dirname(images_dir(dir)))
+      File.write(images_dir(dir), 'not a directory')
+      stub_avatar_profile
+
+      with_stub_http(http_success('DATA')) do
+        assert_nil build_cache.fetch(workspace, USER_ID)
+      end
+    end
+  end
+
+  def test_a_stale_file_that_cannot_be_removed_does_not_fail_the_refresh
+    with_temp_config do |dir|
+      stale = write_avatar(dir, "#{USER_ID}.jpg", 'OLD')
+      stub_avatar_profile
+
+      FileUtils.stub(:rm_f, ->(*_args) { raise Errno::EACCES, 'denied' }) do
+        with_stub_http(http_success('NEW')) do
+          assert build_cache.fetch(workspace, USER_ID, refresh: true).end_with?('.png')
+        end
+      end
+      assert_equal 'OLD', File.binread(stale)
+    end
+  end
+
+  def test_writes_the_avatar_0600_inside_a_0700_directory
+    with_temp_config do |dir|
+      stub_avatar_profile
+      with_stub_http(http_success('DATA')) do
+        path = build_cache.fetch(workspace, USER_ID)
+
+        assert_equal 0o600, File.stat(path).mode & 0o777
+      end
+      assert_equal 0o700, File.stat(images_dir(dir)).mode & 0o777
+    end
+  end
+
+  def test_cached_path_ignores_an_empty_file
+    with_temp_config do |dir|
+      write_avatar(dir, "#{USER_ID}.png", '')
+
+      assert_nil build_cache.cached_path(USER_ID)
+    end
+  end
+
+  def test_cached_path_ignores_a_symlink
+    with_temp_config do |dir|
+      link_dir = images_dir(dir)
+      FileUtils.mkdir_p(link_dir)
+      target = File.join(dir, 'elsewhere.png')
+      File.write(target, 'NOT_OURS')
+      File.symlink(target, File.join(link_dir, "avatar-#{USER_ID}.png"))
+
+      assert_nil build_cache.cached_path(USER_ID)
+    end
+  end
+
+  def test_data_uri_encodes_the_cached_file
+    with_temp_config do |dir|
+      path = write_avatar(dir, "#{USER_ID}.png", 'PNG_DATA')
+
+      assert_equal "data:image/png;base64,#{['PNG_DATA'].pack('m0')}", build_cache.data_uri(path)
+    end
+  end
+
+  def test_data_uri_is_nil_when_the_file_cannot_be_read
+    with_temp_config do |dir|
+      path = write_avatar(dir, "#{USER_ID}.png", 'PNG_DATA')
+
+      File.stub(:binread, ->(*_args) { raise Errno::EACCES, 'denied' }) do
+        assert_nil build_cache.data_uri(path)
+      end
+    end
+  end
+
+  def test_data_uri_is_nil_for_a_missing_or_unknown_file
+    with_temp_config do |dir|
+      cache = build_cache
+      odd = write_avatar(dir, "#{USER_ID}.bmp", 'BMP')
+
+      assert_nil cache.data_uri(File.join(images_dir(dir), 'nope.png'))
+      assert_nil cache.data_uri(nil)
+      assert_nil cache.data_uri(odd)
+    end
+  end
+
+  def test_mime_type_maps_the_cached_extensions
+    cache = build_cache
+
+    assert_equal 'image/jpeg', cache.mime_type('/tmp/avatar-U1.jpg')
+    assert_equal 'image/jpeg', cache.mime_type('/tmp/avatar-U1.jpeg')
+    assert_equal 'image/png', cache.mime_type('/tmp/avatar-U1.png')
+    assert_equal 'image/webp', cache.mime_type('/tmp/avatar-U1.webp')
+    assert_equal 'image/gif', cache.mime_type('/tmp/avatar-U1.gif')
+    assert_nil cache.mime_type('/tmp/avatar-U1.bmp')
+  end
+
+  def test_debug_reports_the_cached_file
+    with_temp_config do
+      stub_avatar_profile
+      messages = []
+      cache = Slk::Services::AvatarCache.new(
+        api_client: @mock_client, on_debug: ->(message) { messages << message }
+      )
+
+      with_stub_http(http_success('DATA')) do
+        cache.fetch(workspace, USER_ID)
+      end
+
+      assert(messages.any? { |message| message.include?("avatar-#{USER_ID}.png") })
+    end
+  end
+
+  private
+
+  def build_cache
+    Slk::Services::AvatarCache.new(api_client: @mock_client)
+  end
+
+  def workspace
+    Slk::Models::Workspace.new(name: 'test', token: 'xoxc-test', cookie: 'xoxd-test')
+  end
+
+  def images_dir(dir)
+    File.join(dir, 'cache', 'slk', 'images')
+  end
+
+  def write_avatar(dir, filename, contents)
+    FileUtils.mkdir_p(images_dir(dir))
+    path = File.join(images_dir(dir), "avatar-#{filename}")
+    File.binwrite(path, contents)
+    path
+  end
+
+  def stub_avatar_profile
+    stub_profile_avatars(
+      'image_72' => 'https://avatars.slack-edge.com/avatar-72.png',
+      'image_48' => 'https://avatars.slack-edge.com/avatar-48.png'
+    )
+  end
+
+  def stub_profile_avatars(avatars)
+    @mock_client.stub('users.info', {
+                        'ok' => true,
+                        'user' => { 'id' => USER_ID, 'profile' => avatars }
+                      })
+  end
+
+  def http_success(body, content_type: 'image/png')
+    response = Net::HTTPSuccess.allocate
+    response.instance_variable_set(:@body, body)
+    response.instance_variable_set(:@read, true)
+    response.instance_variable_set(:@header, { 'content-type' => [content_type] })
+    response
+  end
+
+  def http_redirect(location)
+    response = Net::HTTPFound.allocate
+    response.instance_variable_set(:@header, { 'location' => [location] })
+    response
+  end
+
+  def http_failure(code)
+    response = Net::HTTPResponse::CODE_TO_OBJ[code.to_s].allocate
+    response.instance_variable_set(:@body, '')
+    response.instance_variable_set(:@read, true)
+    response
+  end
+
+  def with_stub_http(response, capture: nil, &)
+    with_stub_http_sequence([response], capture: capture, &)
+  end
+
+  def with_stub_http_sequence(responses, capture: nil)
+    index = 0
+    original_new = Net::HTTP.method(:new)
+    Net::HTTP.define_singleton_method(:new) do |*_args|
+      StubHTTP.new(lambda do |request|
+        capture&.push(request.path)
+        result = responses[[index, responses.size - 1].min]
+        index += 1
+        result
+      end)
+    end
+    yield
+  ensure
+    Net::HTTP.define_singleton_method(:new, original_new)
+  end
+
+  def with_stub_http_error(error_class)
+    original_new = Net::HTTP.method(:new)
+    Net::HTTP.define_singleton_method(:new) do |*_args|
+      StubHTTP.new(->(_request) { raise error_class })
+    end
+    yield
+  ensure
+    Net::HTTP.define_singleton_method(:new, original_new)
+  end
+
+  # Fake HTTP client that delegates request() to a lambda
+  class StubHTTP
+    attr_accessor :use_ssl, :verify_mode, :cert_store, :open_timeout, :read_timeout
+
+    def initialize(handler)
+      @handler = handler
+    end
+
+    def request(req) = @handler.call(req)
+    def use_ssl? = true
+    def start = self
+    def started? = true
+  end
+end

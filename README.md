@@ -223,6 +223,20 @@ slk cache populate        # Pre-populate user cache
 slk cache clear           # Clear all caches
 ```
 
+### Avatars
+
+```bash
+slk avatar                      # Your own avatar
+slk avatar @alex                # Someone else's, by handle or name
+slk avatar U04NLHAKX6V --json   # Path, mime type, and size
+slk avatar @alex --data-uri     # Inline image data, for a widget
+slk avatar @alex --refresh      # Download again
+```
+
+Avatars are cached in `~/.cache/slk/images/avatar-<USER_ID>.<ext>`, so a
+second call prints the same file without asking Slack. The thumbnail is
+`image_72`, a few KB, and only `https` URLs are followed.
+
 ### Huddles
 
 ```bash

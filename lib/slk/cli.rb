@@ -26,6 +26,7 @@ module Slk
       'help' => Commands::Help,
       'debug' => Commands::Debug,
       'who' => Commands::Who,
+      'avatar' => Commands::Avatar,
       'huddles' => Commands::Huddles,
       'org' => Commands::Org,
       'deactivations' => Commands::Deactivations

@@ -48,6 +48,7 @@ class HelpCommandTest < Minitest::Test
     assert_includes @io.string, 'messages'
     assert_includes @io.string, 'preset'
     assert_includes @io.string, 'workspaces'
+    assert_includes @io.string, 'avatar'
   end
 
   def test_general_help_shows_global_options
@@ -89,6 +90,16 @@ class HelpCommandTest < Minitest::Test
 
     assert_equal 0, result
     assert_includes @io.string, 'slk presence'
+  end
+
+  def test_command_specific_help_for_avatar
+    runner = create_runner
+    command = Slk::Commands::Help.new(['avatar'], runner: runner)
+    result = command.execute
+
+    assert_equal 0, result
+    assert_includes @io.string, 'slk avatar'
+    assert_includes @io.string, '--data-uri'
   end
 
   def test_unknown_command_shows_error
