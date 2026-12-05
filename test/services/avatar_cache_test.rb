@@ -235,6 +235,21 @@ class AvatarCacheTest < Minitest::Test
     end
   end
 
+  def test_unwinds_past_http_request_so_reading_body_cannot_drain_the_rest
+    with_temp_config do
+      stub_avatar_profile
+      socket = FakeBodySocket.new(chunk_size: 8192, chunks: 128)
+      response = streaming_success(socket, content_length: 8192 * 128)
+
+      with_streaming_http(response, socket) do
+        assert_nil build_cache.fetch(workspace, USER_ID)
+      end
+
+      assert_operator socket.chunks_served, :<=, (Slk::Services::AvatarCache::MAX_BYTES / 8192) + 2,
+                      'the body should be abandoned instead of drained by reading_body'
+    end
+  end
+
   def test_refuses_a_host_that_resolves_to_a_private_address
     with_temp_config do |dir|
       stub_avatar_profile
@@ -258,6 +273,34 @@ class AvatarCacheTest < Minitest::Test
 
   def test_refuses_a_host_on_the_local_network
     ['169.254.1.1', '192.168.1.10', '::1', 'fe80::1', 'fd00::1'].each do |address|
+      with_temp_config do
+        stub_avatar_profile
+
+        with_stub_http(http_success('DATA'), dns: [address]) do
+          assert_nil build_cache.fetch(workspace, USER_ID), "expected #{address} to be refused"
+        end
+      end
+    end
+  end
+
+  def test_pins_the_socket_to_the_address_it_validated
+    with_temp_config do
+      stub_avatar_profile
+      clients = []
+
+      with_stub_http(http_success('DATA'), clients: clients) do
+        build_cache.fetch(workspace, USER_ID)
+      end
+
+      assert_equal PUBLIC_IP, clients.last.ipaddr,
+                   'the connection should be pinned to the resolved address'
+      assert_equal 'avatars.slack-edge.com', clients.last.address,
+                   'the host should be kept for SNI, certificate checks, and Host'
+    end
+  end
+
+  def test_refuses_documentation_and_translation_ranges
+    ['192.0.2.10', '198.51.100.10', '203.0.113.10', '64:ff9b::93.184.216.34', '100::1'].each do |address|
       with_temp_config do
         stub_avatar_profile
 
@@ -514,11 +557,11 @@ class AvatarCacheTest < Minitest::Test
     Addrinfo.new(Socket.sockaddr_in(0, ip))
   end
 
-  def with_stub_http(response, capture: nil, dns: [PUBLIC_IP], &)
-    with_stub_http_sequence([response], capture: capture, dns: dns, &)
+  def with_stub_http(response, capture: nil, dns: [PUBLIC_IP], clients: nil, &)
+    with_stub_http_sequence([response], capture: capture, dns: dns, clients: clients, &)
   end
 
-  def with_stub_http_sequence(responses, capture: nil, dns: [PUBLIC_IP], &block)
+  def with_stub_http_sequence(responses, capture: nil, dns: [PUBLIC_IP], clients: nil, &block)
     index = 0
     handler = lambda do |request|
       capture&.push(request.path)
@@ -526,12 +569,41 @@ class AvatarCacheTest < Minitest::Test
       index += 1
       result
     end
-    stubbed = StubHTTP.new(handler)
+    factory = lambda do |address, port|
+      client = StubHTTP.new(handler)
+      client.address = address
+      client.port = port
+      clients&.push(client)
+      client
+    end
     resolver = dns.respond_to?(:call) ? dns : ->(_host) { dns.map { |ip| addrinfo(ip) } }
 
     Addrinfo.stub(:getaddrinfo, ->(host, *_args) { resolver.call(host) }) do
-      Net::HTTP.stub(:new, stubbed, &block)
+      Net::HTTP.stub(:new, factory, &block)
     end
+  end
+
+  # Drives the real Net::HTTPResponse#reading_body, which runs `yield` and
+  # then `self.body`. A throw caught inside the block would therefore be
+  # followed by a full body read; this stub proves the throw escapes
+  # http.request instead.
+  def with_streaming_http(response, socket, &block)
+    stub = StreamingStubHTTP.new(response, socket)
+
+    Addrinfo.stub(:getaddrinfo, ->(_host, *_args) { [addrinfo(PUBLIC_IP)] }) do
+      Net::HTTP.stub(:new, stub, &block)
+    end
+  end
+
+  # A real 200 response carrying image/png whose body comes from FakeBodySocket.
+  def streaming_success(socket, content_length:)
+    response = Net::HTTPOK.allocate
+    response.instance_variable_set(:@header, {
+                                     'content-type' => ['image/png'],
+                                     'content-length' => [content_length.to_s]
+                                   })
+    response.instance_variable_set(:@socket, socket)
+    response
   end
 
   def with_stub_http_error(error_class, &block)
@@ -544,7 +616,8 @@ class AvatarCacheTest < Minitest::Test
 
   # Fake HTTP client that delegates request() to a lambda
   class StubHTTP
-    attr_accessor :use_ssl, :verify_mode, :cert_store, :open_timeout, :read_timeout
+    attr_accessor :use_ssl, :verify_mode, :cert_store, :open_timeout, :read_timeout,
+                  :address, :port, :ipaddr
 
     def initialize(handler)
       @handler = handler
@@ -558,5 +631,47 @@ class AvatarCacheTest < Minitest::Test
     def use_ssl? = true
     def start = self
     def started? = true
+  end
+
+  # Behaves like Net::HTTP#request for a streaming response.
+  class StreamingStubHTTP < StubHTTP
+    def initialize(response, socket)
+      super(nil)
+      @response = response
+      @socket = socket
+    end
+
+    def request(_req)
+      @response.reading_body(@socket, true) { yield @response }
+    end
+  end
+
+  # Stands in for the socket Net::HTTPResponse#read_body reads from, so a test
+  # can count how much of the body was actually pulled off the wire.
+  class FakeBodySocket
+    attr_reader :chunks_served
+
+    def initialize(chunk_size:, chunks:)
+      @chunk = 'x' * chunk_size
+      @chunk_size = chunk_size
+      @chunks = chunks
+      @chunks_served = 0
+    end
+
+    def closed? = false
+
+    def read(length, dest, _ignore_eof = nil)
+      while length.positive? && @chunks_served < @chunks
+        chunk = @chunk.byteslice(0, [length, @chunk_size].min)
+        dest << chunk
+        @chunks_served += 1
+        length -= chunk.bytesize
+      end
+      dest
+    end
+
+    def read_all(dest)
+      read(@chunk_size * @chunks, dest)
+    end
   end
 end

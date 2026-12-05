@@ -38,9 +38,10 @@ module Slk
       # anywhere.
       BLOCKED_RANGES = %w[
         0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16
-        172.16.0.0/12 192.0.0.0/24 192.168.0.0/16 198.18.0.0/15
+        172.16.0.0/12 192.0.0.0/24 192.0.2.0/24 192.168.0.0/16
+        198.18.0.0/15 198.51.100.0/24 203.0.113.0/24
         224.0.0.0/4 240.0.0.0/4
-        ::/128 ::1/128 fc00::/7 fe80::/10 ff00::/8
+        ::/128 ::1/128 64:ff9b::/96 100::/64 fc00::/7 fe80::/10 ff00::/8
       ].map { |range| IPAddr.new(range) }.freeze
 
       NETWORK_ERRORS = [
@@ -199,17 +200,29 @@ module Slk
         nil
       end
 
+      # The catch has to sit outside http.request, not inside the response
+      # block: Net::HTTPResponse#reading_body runs `yield; self.body`, so a
+      # throw caught inside the block would still let self.body drain the
+      # rest of the response into memory. Unwinding past http.request skips
+      # that read and closes the socket.
       def request(uri)
-        return nil unless public_host?(uri)
+        ip = resolve_public_ip(uri.host)
+        return nil unless ip
 
-        hop = nil
-        build_http_client(uri).request(Net::HTTP::Get.new(uri)) do |response|
-          hop = read_response(response)
-        end
-        hop
+        fetch_hop(uri, ip)
       rescue *NETWORK_ERRORS, SystemCallError => e
         debug("Failed to download avatar: #{e.message}")
         nil
+      end
+
+      def fetch_hop(uri, ip)
+        hop = nil
+        catch(:too_large) do
+          build_http_client(uri, ip).request(Net::HTTP::Get.new(uri)) do |response|
+            hop = read_response(response)
+          end
+          hop
+        end
       end
 
       def read_response(response)
@@ -226,31 +239,33 @@ module Slk
       end
 
       # Streams the body so an oversized response is abandoned rather than
-      # read into memory in full. catch/throw unwinds out of read_body, which
-      # closes the connection instead of draining the rest.
+      # read into memory in full. The throw is caught in #request, outside
+      # http.request, so the connection closes instead of draining the rest.
       def read_body(response)
         body = String.new(encoding: Encoding::BINARY)
-        catch(:too_large) do
-          response.read_body do |chunk|
-            body << chunk
-            throw :too_large if body.bytesize > MAX_BYTES
-          end
-          body
+        response.read_body do |chunk|
+          body << chunk
+          throw :too_large if body.bytesize > MAX_BYTES
         end
+        body
       end
 
-      # Only a host that resolves entirely to public addresses is fetched.
-      # A name that resolves to more than one address gets no benefit of the
-      # doubt: one private answer is enough to refuse it.
-      def public_host?(uri)
-        addresses = Addrinfo.getaddrinfo(uri.host, nil, nil, :STREAM).map(&:ip_address)
-        return true if !addresses.empty? && addresses.all? { |address| public_address?(address) }
+      # Resolves the host once and returns the address to connect to, so the
+      # address that is validated is the address that is used: resolving again
+      # inside Net::HTTP would leave a window for a rebinding answer. Only a
+      # host that resolves entirely to public addresses is fetched; one private
+      # answer is enough to refuse it.
+      def resolve_public_ip(host)
+        addresses = Addrinfo.getaddrinfo(host, nil, nil, :STREAM).map(&:ip_address)
+        if addresses.empty? || !addresses.all? { |address| public_address?(address) }
+          debug("Refusing to download an avatar from non-public host #{host}")
+          return nil
+        end
 
-        debug("Refusing to download an avatar from non-public host #{uri.host}")
-        false
+        addresses.first
       rescue SocketError, SystemCallError => e
-        debug("Could not resolve avatar host #{uri.host}: #{e.message}")
-        false
+        debug("Could not resolve avatar host #{host}: #{e.message}")
+        nil
       end
 
       def public_address?(address)
@@ -330,8 +345,12 @@ module Slk
         debug("Could not remove stale avatar: #{e.message}")
       end
 
-      def build_http_client(uri)
+      # uri.host stays the connection address so TLS SNI, certificate
+      # verification, and the Host header still name the host; ipaddr pins the
+      # socket to the address that resolve_public_ip validated.
+      def build_http_client(uri, ip)
         http = Net::HTTP.new(uri.host, uri.port)
+        http.ipaddr = ip
         http.use_ssl = true
         http.verify_mode = OpenSSL::SSL::VERIFY_PEER
         http.cert_store = OpenSSL::X509::Store.new

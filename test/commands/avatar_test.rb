@@ -311,7 +311,7 @@ class AvatarCommandTest < Minitest::Test
   end
 
   class StubHTTP
-    attr_accessor :use_ssl, :verify_mode, :cert_store, :open_timeout, :read_timeout
+    attr_accessor :use_ssl, :verify_mode, :cert_store, :open_timeout, :read_timeout, :ipaddr
 
     def initialize(response)
       @response = response
