@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+require 'ipaddr'
+require 'securerandom'
+require 'socket'
+
 module Slk
   module Services
     # Caches Slack profile avatars under <cache>/images as
@@ -27,6 +31,17 @@ module Slk
       MAX_REDIRECTS = 3
       MAX_BYTES = 256 * 1024
       TIMEOUT = 10
+
+      # An avatar is served from the public internet, so a host that resolves
+      # to this machine, its LAN, or a link-local address has no business
+      # being fetched. Checked on every hop, since a redirect can point
+      # anywhere.
+      BLOCKED_RANGES = %w[
+        0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16
+        172.16.0.0/12 192.0.0.0/24 192.168.0.0/16 198.18.0.0/15
+        224.0.0.0/4 240.0.0.0/4
+        ::/128 ::1/128 fc00::/7 fe80::/10 ff00::/8
+      ].map { |range| IPAddr.new(range) }.freeze
 
       NETWORK_ERRORS = [
         SocketError,
@@ -64,22 +79,31 @@ module Slk
       # Returns the local path, or nil when the user has no avatar and nothing
       # is cached already. A refresh that fails keeps the copy it had.
       def fetch(workspace, user_id, refresh: false)
+        entry = fetch_entry(workspace, user_id, refresh: refresh)
+        entry&.first
+      end
+
+      # [path, from_cache] for the avatar, or nil. from_cache is true when the
+      # path was already on disk rather than downloaded on this call, which is
+      # what `slk avatar --json` reports as `cached`.
+      def fetch_entry(workspace, user_id, refresh: false)
         return nil unless valid_user_id?(user_id)
 
         existing = cached_path(user_id)
-        return existing if existing && !refresh
+        return [existing, true] if existing && !refresh
 
         url = avatar_url(workspace, user_id)
         downloaded = url && download(url)
-        return existing unless downloaded
+        return [existing, true] unless downloaded
 
-        write(user_id, *downloaded) || existing
+        written = write(user_id, *downloaded)
+        written ? [written, false] : [existing, true]
       end
 
       # A cached avatar as a data: URI, which is what an HTML canvas widget
       # needs and what a terminal cannot load from a path it does not share.
       def data_uri(path)
-        return nil unless path && File.file?(path)
+        return nil unless path && regular_file?(path)
 
         mime = mime_type(path)
         return nil unless mime
@@ -110,6 +134,13 @@ module Slk
         false
       end
 
+      # A symlink is never something this cache wrote, so it is not read from.
+      def regular_file?(path)
+        File.lstat(path).file?
+      rescue SystemCallError
+        false
+      end
+
       def users_api(workspace)
         @users_apis[workspace.name] ||= Api::Users.new(@api_client, workspace, on_debug: @on_debug)
       end
@@ -125,17 +156,19 @@ module Slk
       # Returns [bytes, extension] for the first hop that answers with an
       # image, or nil. Only https is followed: the first URL comes from Slack,
       # but the last one after a redirect does not have to, so each hop is
-      # checked rather than only the first.
+      # checked rather than only the first. A hop whose host resolves to a
+      # non-public address is refused the same way.
       def download(url)
         uri = https_uri(url)
 
         (MAX_REDIRECTS + 1).times do
-          response = uri && request(uri)
-          return nil unless response
-          return image_body(response) if response.is_a?(Net::HTTPSuccess)
-          return nil unless redirect?(response)
+          return nil unless uri
 
-          uri = https_uri(resolve_redirect(uri, response['location']))
+          hop = request(uri)
+          return hop[:image] if hop && hop[:image]
+          return nil unless hop && hop[:redirect]
+
+          uri = https_uri(resolve_redirect(uri, hop[:redirect]))
         end
 
         debug("Gave up on redirects for #{url}")
@@ -167,20 +200,65 @@ module Slk
       end
 
       def request(uri)
-        build_http_client(uri).request(Net::HTTP::Get.new(uri))
+        return nil unless public_host?(uri)
+
+        hop = nil
+        build_http_client(uri).request(Net::HTTP::Get.new(uri)) do |response|
+          hop = read_response(response)
+        end
+        hop
       rescue *NETWORK_ERRORS, SystemCallError => e
         debug("Failed to download avatar: #{e.message}")
         nil
       end
 
-      def image_body(response)
+      def read_response(response)
+        return { redirect: response['location'].to_s } if redirect?(response)
+        return nil unless response.is_a?(Net::HTTPSuccess)
+
         ext = EXTENSION_BY_TYPE[content_type(response)]
         return nil unless ext
 
-        body = response.body.to_s
-        return nil if body.empty? || body.bytesize > MAX_BYTES
+        bytes = read_body(response)
+        return nil if bytes.nil? || bytes.empty?
 
-        [body, ext]
+        { image: [bytes, ext] }
+      end
+
+      # Streams the body so an oversized response is abandoned rather than
+      # read into memory in full. catch/throw unwinds out of read_body, which
+      # closes the connection instead of draining the rest.
+      def read_body(response)
+        body = String.new(encoding: Encoding::BINARY)
+        catch(:too_large) do
+          response.read_body do |chunk|
+            body << chunk
+            throw :too_large if body.bytesize > MAX_BYTES
+          end
+          body
+        end
+      end
+
+      # Only a host that resolves entirely to public addresses is fetched.
+      # A name that resolves to more than one address gets no benefit of the
+      # doubt: one private answer is enough to refuse it.
+      def public_host?(uri)
+        addresses = Addrinfo.getaddrinfo(uri.host, nil, nil, :STREAM).map(&:ip_address)
+        return true if !addresses.empty? && addresses.all? { |address| public_address?(address) }
+
+        debug("Refusing to download an avatar from non-public host #{uri.host}")
+        false
+      rescue SocketError, SystemCallError => e
+        debug("Could not resolve avatar host #{uri.host}: #{e.message}")
+        false
+      end
+
+      def public_address?(address)
+        ip = IPAddr.new(address)
+        ip = IPAddr.new(ip.native.to_s) if ip.ipv4_mapped?
+        BLOCKED_RANGES.none? { |range| range.family == ip.family && range.include?(ip) }
+      rescue IPAddr::Error
+        false
       end
 
       def content_type(response)
@@ -197,29 +275,46 @@ module Slk
       end
 
       # A temp file renamed into place, so a reader never sees a half-written
-      # avatar, and created 0600 so nobody else can read it.
+      # avatar, and created 0600 so nobody else can read it. The name is
+      # random and the open is exclusive with O_NOFOLLOW, so a planted file or
+      # symlink cannot redirect the write.
       def write_temp_file(path, bytes)
-        temp = "#{path}.#{Process.pid}.tmp"
-        File.open(temp, File::WRONLY | File::CREAT | File::TRUNC | File::BINARY, 0o600) do |file|
-          file.write(bytes)
-        end
+        temp = temp_path(path)
+        flags = File::WRONLY | File::CREAT | File::EXCL | File::BINARY
+        flags |= File::NOFOLLOW if defined?(File::NOFOLLOW)
+        File.open(temp, flags, 0o600) { |file| file.write(bytes) }
         File.rename(temp, path)
         true
       rescue SystemCallError, IOError => e
         debug("Failed to cache avatar: #{e.message}")
-        FileUtils.rm_f(temp)
+        FileUtils.rm_f(temp) if temp
         false
+      end
+
+      def temp_path(path)
+        "#{path}.#{Process.pid}.#{SecureRandom.hex(6)}.tmp"
       end
 
       def prepare_images_dir
         dir = images_dir
+        return false unless safe_images_dir?(dir)
+
         FileUtils.mkdir_p(dir)
+        return false unless safe_images_dir?(dir)
+
         # mkdir_p honours the umask, which can leave the directory wider than
         # the 0700 a cache of other people's faces is meant to be.
         File.chmod(0o700, dir)
         true
       rescue SystemCallError => e
         debug("Could not prepare the avatar cache directory: #{e.message}")
+        false
+      end
+
+      def safe_images_dir?(dir)
+        return true unless File.symlink?(dir)
+
+        debug("Refusing to use a symlinked avatar cache directory: #{dir}")
         false
       end
 

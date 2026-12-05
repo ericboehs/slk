@@ -4,6 +4,7 @@ require 'test_helper'
 
 class AvatarCacheTest < Minitest::Test
   USER_ID = 'U0123ABCDEF'
+  PUBLIC_IP = '93.184.216.34'
 
   def setup
     @mock_client = MockApiClient.new
@@ -190,6 +191,20 @@ class AvatarCacheTest < Minitest::Test
     end
   end
 
+  def test_stops_reading_an_oversized_body_before_the_end
+    with_temp_config do
+      stub_avatar_profile
+      read = 0
+      oversized = 'x' * (Slk::Services::AvatarCache::MAX_BYTES * 4)
+
+      with_stub_http(http_success(oversized, on_chunk: ->(_chunk) { read += 1 })) do
+        assert_nil build_cache.fetch(workspace, USER_ID)
+      end
+      assert_operator read, :<, Slk::Services::AvatarCache::MAX_BYTES * 4 / 1024,
+                      'the download should be abandoned, not read to the end'
+    end
+  end
+
   def test_refuses_a_non_image_content_type
     with_temp_config do
       stub_avatar_profile
@@ -215,6 +230,65 @@ class AvatarCacheTest < Minitest::Test
       stub_avatar_profile
 
       with_stub_http_error(Errno::ECONNREFUSED) do
+        assert_nil build_cache.fetch(workspace, USER_ID)
+      end
+    end
+  end
+
+  def test_refuses_a_host_that_resolves_to_a_private_address
+    with_temp_config do |dir|
+      stub_avatar_profile
+
+      with_stub_http(http_success('DATA'), dns: ['10.1.2.3']) do
+        assert_nil build_cache.fetch(workspace, USER_ID)
+      end
+      refute Dir.exist?(images_dir(dir)), 'a refused host should not create the cache directory'
+    end
+  end
+
+  def test_refuses_a_host_with_one_public_and_one_private_address
+    with_temp_config do
+      stub_avatar_profile
+
+      with_stub_http(http_success('DATA'), dns: %w[93.184.216.34 127.0.0.1]) do
+        assert_nil build_cache.fetch(workspace, USER_ID)
+      end
+    end
+  end
+
+  def test_refuses_a_host_on_the_local_network
+    ['169.254.1.1', '192.168.1.10', '::1', 'fe80::1', 'fd00::1'].each do |address|
+      with_temp_config do
+        stub_avatar_profile
+
+        with_stub_http(http_success('DATA'), dns: [address]) do
+          assert_nil build_cache.fetch(workspace, USER_ID), "expected #{address} to be refused"
+        end
+      end
+    end
+  end
+
+  def test_refuses_a_redirect_to_a_private_address
+    with_temp_config do |dir|
+      stub_avatar_profile
+      sequence = [http_redirect('https://internal.example.com/final.png'), http_success('FINAL')]
+      # Only the second hop resolves somewhere private.
+      resolver = lambda do |host|
+        [addrinfo(host == 'internal.example.com' ? '10.0.0.5' : PUBLIC_IP)]
+      end
+
+      with_stub_http_sequence(sequence, dns: resolver) do
+        assert_nil build_cache.fetch(workspace, USER_ID)
+      end
+      refute Dir.exist?(images_dir(dir)), 'a refused host should not create the cache directory'
+    end
+  end
+
+  def test_refuses_a_host_that_does_not_resolve
+    with_temp_config do
+      stub_avatar_profile
+
+      with_stub_http(http_success('DATA'), dns: ->(_host) { raise SocketError, 'no such host' }) do
         assert_nil build_cache.fetch(workspace, USER_ID)
       end
     end
@@ -256,6 +330,34 @@ class AvatarCacheTest < Minitest::Test
         end
       end
       assert_equal 'OLD', File.binread(stale)
+    end
+  end
+
+  def test_refuses_a_symlinked_images_directory
+    with_temp_config do |dir|
+      elsewhere = File.join(dir, 'elsewhere')
+      FileUtils.mkdir_p(elsewhere)
+      FileUtils.mkdir_p(File.dirname(images_dir(dir)))
+      File.symlink(elsewhere, images_dir(dir))
+      stub_avatar_profile
+
+      with_stub_http(http_success('DATA')) do
+        assert_nil build_cache.fetch(workspace, USER_ID)
+      end
+      assert_empty Dir.children(elsewhere), 'nothing should be written through the symlink'
+    end
+  end
+
+  def test_data_uri_ignores_a_symlink
+    with_temp_config do |dir|
+      link_dir = images_dir(dir)
+      FileUtils.mkdir_p(link_dir)
+      target = File.join(dir, 'elsewhere.png')
+      File.write(target, 'NOT_OURS')
+      link = File.join(link_dir, "avatar-#{USER_ID}.png")
+      File.symlink(target, link)
+
+      assert_nil build_cache.data_uri(link)
     end
   end
 
@@ -382,11 +484,17 @@ class AvatarCacheTest < Minitest::Test
                       })
   end
 
-  def http_success(body, content_type: 'image/png')
+  def http_success(body, content_type: 'image/png', on_chunk: nil)
     response = Net::HTTPSuccess.allocate
-    response.instance_variable_set(:@body, body)
-    response.instance_variable_set(:@read, true)
     response.instance_variable_set(:@header, { 'content-type' => [content_type] })
+    chunks = body.scan(/.{1,1024}/m)
+    response.define_singleton_method(:read_body) do |&block|
+      chunks.each do |chunk|
+        on_chunk&.call(chunk)
+        block.call(chunk)
+      end
+      body
+    end
     response
   end
 
@@ -398,39 +506,40 @@ class AvatarCacheTest < Minitest::Test
 
   def http_failure(code)
     response = Net::HTTPResponse::CODE_TO_OBJ[code.to_s].allocate
-    response.instance_variable_set(:@body, '')
-    response.instance_variable_set(:@read, true)
+    response.instance_variable_set(:@header, {})
     response
   end
 
-  def with_stub_http(response, capture: nil, &)
-    with_stub_http_sequence([response], capture: capture, &)
+  def addrinfo(ip)
+    Addrinfo.new(Socket.sockaddr_in(0, ip))
   end
 
-  def with_stub_http_sequence(responses, capture: nil)
+  def with_stub_http(response, capture: nil, dns: [PUBLIC_IP], &)
+    with_stub_http_sequence([response], capture: capture, dns: dns, &)
+  end
+
+  def with_stub_http_sequence(responses, capture: nil, dns: [PUBLIC_IP], &block)
     index = 0
-    original_new = Net::HTTP.method(:new)
-    Net::HTTP.define_singleton_method(:new) do |*_args|
-      StubHTTP.new(lambda do |request|
-        capture&.push(request.path)
-        result = responses[[index, responses.size - 1].min]
-        index += 1
-        result
-      end)
+    handler = lambda do |request|
+      capture&.push(request.path)
+      result = responses[[index, responses.size - 1].min]
+      index += 1
+      result
     end
-    yield
-  ensure
-    Net::HTTP.define_singleton_method(:new, original_new)
+    stubbed = StubHTTP.new(handler)
+    resolver = dns.respond_to?(:call) ? dns : ->(_host) { dns.map { |ip| addrinfo(ip) } }
+
+    Addrinfo.stub(:getaddrinfo, ->(host, *_args) { resolver.call(host) }) do
+      Net::HTTP.stub(:new, stubbed, &block)
+    end
   end
 
-  def with_stub_http_error(error_class)
-    original_new = Net::HTTP.method(:new)
-    Net::HTTP.define_singleton_method(:new) do |*_args|
-      StubHTTP.new(->(_request) { raise error_class })
+  def with_stub_http_error(error_class, &block)
+    stubbed = StubHTTP.new(->(_request) { raise error_class })
+
+    Addrinfo.stub(:getaddrinfo, ->(_host, *_args) { [addrinfo(PUBLIC_IP)] }) do
+      Net::HTTP.stub(:new, stubbed, &block)
     end
-    yield
-  ensure
-    Net::HTTP.define_singleton_method(:new, original_new)
   end
 
   # Fake HTTP client that delegates request() to a lambda
@@ -441,7 +550,11 @@ class AvatarCacheTest < Minitest::Test
       @handler = handler
     end
 
-    def request(req) = @handler.call(req)
+    def request(req)
+      response = @handler.call(req)
+      block_given? ? yield(response) : response
+    end
+
     def use_ssl? = true
     def start = self
     def started? = true

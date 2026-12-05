@@ -235,7 +235,9 @@ slk avatar @alex --refresh      # Download again
 
 Avatars are cached in `~/.cache/slk/images/avatar-<USER_ID>.<ext>`, so a
 second call prints the same file without asking Slack. The thumbnail is
-`image_72`, a few KB, and only `https` URLs are followed.
+`image_72`, a few KB, and only `https` URLs are followed. A host that
+resolves to a loopback, private, or link-local address is refused, on every
+redirect hop.
 
 ### Huddles
 
