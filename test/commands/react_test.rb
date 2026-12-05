@@ -48,8 +48,28 @@ class ReactCommandTest < Minitest::Test
     json = JSON.parse(@io.string)
     assert_equal true, json['dry_run']
     assert_equal 'add', json['action']
-    assert_equal 'thumbsup', json['emoji']
+    assert_equal '+1', json['emoji']
     assert_equal '1764878120.441900', json['timestamp']
+  end
+
+  # Slack rejects anything but its own name for a reaction with invalid_name,
+  # and the built-in emoji map carries aliases and custom-looking names for the
+  # same character, so these are worth pinning.
+  def test_dry_run_maps_common_unicode_emoji_to_slack_names
+    {
+      '🎉' => 'tada', '👀' => 'eyes', '🔥' => 'fire', '🚀' => 'rocket',
+      '❤️' => 'heart', '❤' => 'heart', '👍' => '+1', '👎' => '-1',
+      '😂' => 'joy', '🙏' => 'pray', '✨' => 'sparkles', '💯' => '100',
+      '🤔' => 'thinking_face', '👏' => 'clap', '✅' => 'white_check_mark',
+      '🙌' => 'raised_hands', '👋' => 'wave', '👌' => 'ok_hand', '💪' => 'muscle'
+    }.each do |unicode, name|
+      @io.truncate(0)
+      @io.rewind
+      cmd = build_command(['C123', '1764878120.441900', unicode, '--dry-run', '--json'])
+
+      assert_equal 0, cmd.execute, "#{unicode} should be accepted"
+      assert_equal name, JSON.parse(@io.string)['emoji'], "expected #{unicode} to map to #{name}"
+    end
   end
 
   def test_dry_run_strips_colons_from_shortcode

@@ -12,15 +12,22 @@ module Slk
       TS_PATTERN = /\A\d+\.\d+\z/
       EMOJI_NAME_PATTERN = /\A[a-zA-Z0-9_+-]+(?:::[a-zA-Z0-9_-]+)?\z/
 
+      # Slack knows an emoji under one name, and reactions.add rejects the
+      # others with invalid_name. The built-in map carries gemoji aliases and
+      # custom-looking names for the same character (`thumbsup` for `+1`,
+      # `thinking` for `thinking_face`, `party-blob` for `tada`), so reversing
+      # it first-wins picks names Slack does not accept. These win over it.
+      CANONICAL_REACTION_NAMES = {
+        '👍' => '+1', '👎' => '-1', '🎉' => 'tada', '🤔' => 'thinking_face'
+      }.freeze
+
       UNICODE_TO_NAME = begin
         map = {}
         Formatters::EmojiReplacer::EMOJI_MAP.each do |name, unicode|
           clean = unicode.delete("\uFE0F")
           map[clean] ||= name
         end
-        map['👍'] = 'thumbsup'
-        map['👎'] = 'thumbsdown'
-        map.freeze
+        map.merge(CANONICAL_REACTION_NAMES).freeze
       end
 
       def initialize(args, runner:, input: $stdin)
