@@ -405,6 +405,8 @@ class AvatarCacheTest < Minitest::Test
   end
 
   def test_writes_the_avatar_0600_inside_a_0700_directory
+    skip 'File permissions not applicable on Windows' if Gem.win_platform?
+
     with_temp_config do |dir|
       stub_avatar_profile
       with_stub_http(http_success('DATA')) do
