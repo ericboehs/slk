@@ -7,16 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-08
+
 ### Added
-- `slk avatar [user...]` caches a user's Slack avatar in `~/.cache/slk/images/avatar-<USER_ID>.<ext>` and prints the path, so a widget or a second call can reuse it. Targets resolve like `slk who` (user ID, `@handle`, or name; no target means you). `--refresh` downloads again, `--data-uri` prints a `data:image/...;base64` URI, and `--json` adds the mime type, size, and whether the file was already cached.
-- `slk react` accepts the common Unicode emoji for a reaction (`🎉`, `👀`, `❤️`, `🤔`, `👍`, …) and sends the name Slack knows them by.
+
+- `slk send <target> [<message>]` posts a message to a channel, DM, group DM, or thread (`--thread`, `--broadcast`, `--stdin`, `--dry-run`, `--yes`). Targets accept `#channel`, `@user`, channel IDs, or Slack message URLs (parsing the thread automatically). Prompts for confirmation unless `--yes` is passed; `--stdin` requires `--yes` unless `--dry-run`.
+- `slk react <target> [<ts>] <emoji>` adds or removes (`--remove`) an emoji reaction on a message (`--dry-run`, `--yes`), accepting Slack message URLs, Slack names, or common Unicode emoji (`🎉`, `👀`, `❤️`, `🤔`, `👍`, `👎`, `🚶`, …) mapped to Slack's canonical names.
+- `slk avatar [user...]` caches a user's Slack avatar in `~/.cache/slk/images/avatar-<USER_ID>.<ext>` and prints the path, so a widget or a second call can reuse it. Targets resolve like `slk who` (user ID, `@handle`, or name; no target means you). `--refresh` downloads again, `--data-uri` prints a `data:image/...;base64` URI, and `--json` adds the mime type, size, and whether the file was already cached. Downloads stream with a size cap, pin the resolved public IP, refuse non-public hosts/redirects, and never read or write through symlinks.
 - `slk unread --json` gives each channel, DM and group DM its `latest` (newest message ts) and `last_read`, so a poller can tell a new message from one it has seen even when the mention count stays the same.
 - `slk unread --json` adds `threads` (`{"unread": bool, "mentions": n}`, from `client.counts`) and `activity` (the activity-feed kinds with an unread count, such as `message_reaction`, `thread_v2` or `bot_dm_bundle`). A poller can watch this one cheap call and fetch `slk activity` or messages only when something changed.
 
 ### Fixed
 
-- `slk react` no longer sends a name Slack rejects for a pasted emoji: `🎉` went to `party-blob` and `🤔` to `thinking`, both of which came back as `invalid_name`. `❤️` (with the variation selector) was refused outright as an invalid name. `👍` and `👎` now send `+1` and `-1`, Slack's own names.
 - `slk unread` shows a channel's name, not its ID, when the channel isn't in the cache yet, as with one you were added to since slk last listed channels. The name is looked up with `conversations.info` and cached, so each channel costs one lookup. `slk unread --json` includes the looked-up `name` too. A channel whose lookup fails still shows its ID.
+- Config, cache, preset, token, and emoji files are always read and written as UTF-8 regardless of `LANG`, preventing `Encoding::InvalidByteSequenceError` on non-UTF-8 locales.
 
 ## [0.16.0] - 2026-10-29
 
