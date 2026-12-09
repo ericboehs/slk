@@ -375,6 +375,19 @@ Initial release of the Ruby rewrite. Pure Ruby, no external dependencies.
   - Pure Ruby stdlib - no gem dependencies
   - Ruby 3.2+ with modern features (Data.define, pattern matching)
 
+[Unreleased]: https://github.com/ericboehs/slk/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/ericboehs/slk/releases/tag/v0.17.0
+[0.16.0]: https://github.com/ericboehs/slk/releases/tag/v0.16.0
+[0.15.0]: https://github.com/ericboehs/slk/releases/tag/v0.15.0
+[0.14.0]: https://github.com/ericboehs/slk/releases/tag/v0.14.0
+[0.13.0]: https://github.com/ericboehs/slk/releases/tag/v0.13.0
+[0.12.1]: https://github.com/ericboehs/slk/releases/tag/v0.12.1
+[0.12.0]: https://github.com/ericboehs/slk/releases/tag/v0.12.0
+[0.11.2]: https://github.com/ericboehs/slk/releases/tag/v0.11.2
+[0.11.1]: https://github.com/ericboehs/slk/releases/tag/v0.11.1
+[0.11.0]: https://github.com/ericboehs/slk/releases/tag/v0.11.0
+[0.10.0]: https://github.com/ericboehs/slk/releases/tag/v0.10.0
+[0.9.0]: https://github.com/ericboehs/slk/releases/tag/v0.9.0
 [0.8.0]: https://github.com/ericboehs/slk/releases/tag/v0.8.0
 [0.7.0]: https://github.com/ericboehs/slk/releases/tag/v0.7.0
 [0.6.0]: https://github.com/ericboehs/slk/releases/tag/v0.6.0
