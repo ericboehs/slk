@@ -255,10 +255,14 @@ module Slk
         Models::Message.extract_message_text(message)
       end
 
+      # slack.read with only a channel marks the whole parent channel read and
+      # leaves the thread unread, so a thread item offers no direct action.
       def actions(workspace, channel_id, label, thread_ts)
+        draft = { label: 'Draft reply', prompt: draft_prompt(workspace, channel_id, label, thread_ts) }
+        return [draft] if thread_ts
+
         [{ label: 'Mark read',
-           direct: { op: 'slack.read', workspace: workspace.name, channel: channel_id } },
-         { label: 'Draft reply', prompt: draft_prompt(workspace, channel_id, label, thread_ts) }]
+           direct: { op: 'slack.read', workspace: workspace.name, channel: channel_id } }, draft]
       end
 
       def reply(workspace, channel_id, label, thread_ts)

@@ -324,6 +324,23 @@ class UnreadDeckCommandTest < Minitest::Test
     assert_equal 'Reply in #eng', channel['reply']['placeholder']
   end
 
+  def test_deck_thread_item_has_no_mark_read_action
+    stub_unread_everything
+    thread = item_titled(deck, '#eng thread')
+    refute(thread['actions'].any? { |action| action.dig('direct', 'op') == 'slack.read' },
+           'a thread item marks its parent channel read')
+    assert_equal(['Draft reply'], thread['actions'].map { |action| action['label'] })
+  end
+
+  def test_deck_channel_item_keeps_mark_read_action
+    stub_unread_everything
+    channel = item_titled(deck, '#eng')
+    mark = channel['actions'].find { |action| action['label'] == 'Mark read' }
+    refute_nil mark
+    assert_equal 'slack.read', mark['direct']['op']
+    assert_equal 'C0ENG00001', mark['direct']['channel']
+  end
+
   def test_deck_group_dm_title_uses_the_custom_name
     stub_unread_everything
     parsed = deck
