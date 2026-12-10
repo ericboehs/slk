@@ -23,10 +23,14 @@ module Slk
 
       def dispatch_action
         case positional_args
-        in ['clear', *rest] then clear_unread(rest.first)
+        in ['clear', *rest] then @options[:deck] ? deck_refuses_clear : clear_unread(rest.first)
         in [] then show_unread
         else unknown_action
         end
+      end
+
+      def deck_refuses_clear
+        error('--deck is read-only and cannot be combined with clear.')
       end
 
       def unknown_action
@@ -48,18 +52,26 @@ module Slk
         case arg
         when '--muted'
           @options[:muted] = true
+        when '--deck'
+          @options[:deck] = true
         when '-n', '--limit'
-          @options[:limit] = args.shift.to_i
+          apply_limit(args)
         else
           super
         end
       end
 
+      def apply_limit(args)
+        @options[:limit] = args.shift.to_i
+        @options[:limit_set] = true
+      end
+
       def help_text
         help = Support::HelpFormatter.new('slk unread [action] [options]')
-        help.description('View and manage unread messages (all workspaces by default).')
+        help.description('View unread messages, or print a triage deck for an agent (all workspaces by default).')
         add_actions_section(help)
         add_options_section(help)
+        add_examples_section(help)
         help.render
       end
 
@@ -78,8 +90,16 @@ module Slk
         end
       end
 
+      def add_examples_section(help)
+        help.section('EXAMPLES') do |s|
+          s.example('slk unread --deck', 'Triage-deck JSON: one item per unread (read-only)')
+          s.example('slk unread --deck -w acme -n 3', 'One workspace, three messages per conversation')
+        end
+      end
+
       def add_core_options(section)
-        section.option('-n, --limit N', 'Messages per channel (default: 10)')
+        section.option('-n, --limit N', 'Messages per channel (default: 10; --deck: 5)')
+        section.option('--deck', 'Print the triage-deck widget JSON (read-only)')
         section.option('--muted', 'Include/clear muted channels')
         section.option('-w, --workspace', 'Limit to specific workspace')
         section.option('--json', 'Output as JSON')
@@ -104,6 +124,7 @@ module Slk
       end
 
       def show_unread
+        return show_deck if @options[:deck]
         return show_unread_json if @options[:json]
 
         workspaces = target_workspaces
@@ -125,6 +146,21 @@ module Slk
         end
         output_json(workspaces.size == 1 ? documents.values.first : documents)
         0
+      end
+
+      # One JSON document for a triage agent to post as is: one item per
+      # unread channel, DM, group DM and thread, newest first. Read-only, so it
+      # never touches the mark endpoints.
+      def show_deck
+        workspaces = target_workspaces
+        data = workspaces.to_h { |workspace| [workspace.name, fetch_unread_data(workspace)] }
+        deck = Services::TriageDeck.new(runner: runner, limit: deck_limit, on_debug: ->(message) { debug(message) })
+        output_json(deck.document(workspaces, data))
+        0
+      end
+
+      def deck_limit
+        @options[:limit_set] ? @options[:limit] : Services::TriageDeck::DEFAULT_LIMIT
       end
 
       def fetch_unread_data(workspace)
