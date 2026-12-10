@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `slk unread --deck` prints a triage-deck canvas widget as one JSON document (`{"type":"triage-deck","title":"slk unread","items":[...]}`) with one item per unread channel, DM, group DM and thread, newest first. Each item has the title, author, cached avatar, latest message as `summary`, the last five messages as `body`, a Slack permalink, and `Mark read` / `Draft reply` actions. `-n N` sets the messages read per conversation (default 5) and `-w NAME` limits it to one workspace. Read-only: it never marks anything read, and `--deck clear` is refused.
+
 ### Fixed
 
 - `slk avatar` writes the image in binary mode. Under `Encoding.default_internal = UTF-8` (set by `bin/slk`) every PNG failed with "\x89 from ASCII-8BIT to UTF-8" and left a `.tmp` file in the image cache; an encoding error now also cleans up its temp file.
