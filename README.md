@@ -190,7 +190,7 @@ slk unread --deck         # Print a triage-deck widget JSON (read-only)
 
 Unread DMs, group DMs, channels, and threads are all listed. A named group DM shows under its name (`#project alpha`); others show the people in them.
 
-`--deck` prints one JSON document made for an agent to post as is: a `triage-deck` canvas widget with one item per unread channel, DM, group DM and unread thread, newest first. Each item carries the title, author, avatar, the latest message as `summary`, the last five messages as `body`, a Slack permalink, and `Mark read` / `Draft reply` actions. `-n N` sets how many messages are read per conversation (default 5), and `-w NAME` limits it to one workspace. It is read-only: it never marks anything read.
+`--deck` prints one JSON document made for an agent to post as is: a `triage-deck` canvas widget with one item per unread channel, DM, group DM and unread thread, newest first. Each item carries the title, author, avatar, the latest message as `summary`, the last five messages as `body`, and a Slack permalink. Channel and DM items carry `Mark read` and `Draft reply` actions; a thread item carries only `Draft reply`, because a mark read without a thread would clear its whole parent channel. `-n N` sets how many messages are read per conversation (1-5, default 5), and `-w NAME` limits it to one workspace. It is read-only: it never marks anything read. The reply prompts name the target by channel id, workspace and thread, never by the label the other side chose.
 
 ```bash
 slk unread --deck -w acme -n 3 | jq '.items | length'

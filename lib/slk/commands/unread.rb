@@ -98,7 +98,7 @@ module Slk
       end
 
       def add_core_options(section)
-        section.option('-n, --limit N', 'Messages per channel (default: 10; --deck: 5)')
+        section.option('-n, --limit N', 'Messages per channel (default: 10; --deck: 1-5)')
         section.option('--deck', 'Print the triage-deck widget JSON (read-only)')
         section.option('--muted', 'Include/clear muted channels')
         section.option('-w, --workspace', 'Limit to specific workspace')
