@@ -586,6 +586,30 @@ class UnreadDeckCommandTest < Minitest::Test
     refute_includes thread['reply']['sendPrompt'], 'Ada Lovelace'
   end
 
+  def test_deck_looks_up_a_dm_conversation_once_per_run
+    stub_counts(ims: [{ 'id' => 'D0ENG00002', 'has_unreads' => true, 'latest' => '1700000004.000400' }])
+    stub_conversations('D0ENG00002' => { 'id' => 'D0ENG00002', 'user' => 'U0TEST00001' })
+    stub_users('U0TEST00001' => user('U0TEST00001', 'ada', 'Ada Lovelace'))
+    stub_history('D0ENG00002' => [msg('1700000004.000400', 'U0TEST00001', 'ping')])
+    @mock_client.stub('subscriptions.thread.getView', {
+                        'ok' => true,
+                        'threads' => [{ 'root_msg' => { 'channel' => 'D0ENG00002',
+                                                        'thread_ts' => '1700000000.000100',
+                                                        'ts' => '1700000000.000100',
+                                                        'user' => 'U0TEST00001', 'text' => 'parent' },
+                                        'unread_replies' => [{ 'ts' => '1700000005.000500',
+                                                               'user' => 'U0TEST00001',
+                                                               'text' => 'reply' }] }]
+                      })
+    parsed = deck
+    refute_nil item_titled(parsed, 'Ada Lovelace')
+    refute_nil item_titled(parsed, 'Ada Lovelace thread')
+    lookups = @mock_client.calls.select do |call|
+      call[:method] == 'conversations.info' && call[:params][:channel] == 'D0ENG00002'
+    end
+    assert_equal 1, lookups.length
+  end
+
   def test_deck_renders_user_mentions_as_names
     stub_counts(channels: [{ 'id' => 'C0ENG00001', 'has_unreads' => true, 'latest' => '1700000002.000200' }])
     stub_conversations('C0ENG00001' => { 'id' => 'C0ENG00001', 'name' => 'eng' })

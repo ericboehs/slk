@@ -17,7 +17,7 @@ module Slk
       # @param conversations [Api::Conversations] API client for conversation info
       # @return [String] User name or channel ID if not found
       def resolve_dm_user_name(workspace, channel_id, conversations)
-        user_id = get_dm_user_id(channel_id, conversations)
+        user_id = get_dm_user_id(workspace, channel_id, conversations)
         return channel_id unless user_id
 
         lookup_user_name(workspace, user_id) || user_id
@@ -28,11 +28,14 @@ module Slk
 
       private
 
-      def get_dm_user_id(channel_id, conversations)
-        info = conversations.info(channel: channel_id)
-        return nil unless info['ok'] && info['channel']
+      def get_dm_user_id(workspace, channel_id, conversations)
+        @dm_user_ids ||= {}
+        key = [workspace.name, channel_id]
+        return @dm_user_ids[key] if @dm_user_ids.key?(key)
 
-        info['channel']['user']
+        info = conversations.info(channel: channel_id)
+        user_id = info['channel']['user'] if info['ok'] && info['channel']
+        @dm_user_ids[key] = user_id
       end
 
       def lookup_user_name(workspace, user_id)

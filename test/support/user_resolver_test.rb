@@ -255,6 +255,19 @@ class UserResolverTest < Minitest::Test
     assert_equal(1, @client.calls.count { |c| c[:method] == 'conversations.info' })
   end
 
+  def test_dm_user_id_is_looked_up_once_per_host_and_channel
+    host, = group_dm_host('user' => 'U2')
+    conversations = Slk::Api::Conversations.new(@client, @workspace)
+
+    2.times { host.resolve_dm_user_name(@workspace, 'D7', conversations) }
+
+    assert_equal(1, @client.calls.count { |c| c[:method] == 'conversations.info' })
+
+    host.resolve_dm_user_name(@workspace, 'D8', conversations)
+
+    assert_equal(2, @client.calls.count { |c| c[:method] == 'conversations.info' })
+  end
+
   # extract_user_from_message
   def test_extract_user_from_message_uses_user_profile_display_name
     msg = { 'user_profile' => { 'display_name' => 'Display' } }
