@@ -437,6 +437,18 @@ class AvatarCacheTest < Minitest::Test
     end
   end
 
+  # File::BINARY is 0 on POSIX, so it is shadowed with a Windows-like value for
+  # the length of this test: the write flags must not ask for it now that
+  # binmode: true does the same job.
+  def test_write_flags_do_not_include_file_binary
+    refute File.const_defined?(:BINARY, false)
+    File.const_set(:BINARY, 0x8000)
+
+    assert_equal 0, build_cache.send(:temp_file_flags) & 0x8000
+  ensure
+    File.send(:remove_const, :BINARY) if File.const_defined?(:BINARY, false)
+  end
+
   def test_cached_path_ignores_an_empty_file
     with_temp_config do |dir|
       write_avatar(dir, "#{USER_ID}.png", '')

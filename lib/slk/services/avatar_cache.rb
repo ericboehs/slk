@@ -295,15 +295,19 @@ module Slk
       # symlink cannot redirect the write.
       def write_temp_file(path, bytes)
         temp = temp_path(path)
-        flags = File::WRONLY | File::CREAT | File::EXCL | File::BINARY
-        flags |= File::NOFOLLOW if defined?(File::NOFOLLOW)
-        File.open(temp, flags, 0o600, binmode: true) { |file| file.write(bytes) }
+        File.open(temp, temp_file_flags, 0o600, binmode: true) { |file| file.write(bytes) }
         File.rename(temp, path)
         true
       rescue SystemCallError, IOError, EncodingError => e
         debug("Failed to cache avatar: #{e.message}")
         FileUtils.rm_f(temp) if temp
         false
+      end
+
+      def temp_file_flags
+        flags = File::WRONLY | File::CREAT | File::EXCL
+        flags |= File::NOFOLLOW if defined?(File::NOFOLLOW)
+        flags
       end
 
       def temp_path(path)
