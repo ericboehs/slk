@@ -5,6 +5,10 @@ require 'test_helper'
 class UnreadDeckCommandTest < Minitest::Test
   PNG_BYTES = "\x89PNG\r\n\x1a\n".b
   ALLOWED_OPS = %w[slack.read].freeze
+  ALLOWED_ENDPOINTS = %w[
+    client.counts conversations.history conversations.info subscriptions.thread.getView
+    team.info users.info users.prefs.get
+  ].freeze
   WORKSPACE_PATTERN = /\A[A-Za-z0-9 ._-]{1,40}\z/
   AVATAR_PATTERN = %r{\Adata:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+\z}
   TS_PATTERN = /\A\d{10}\.\d+\z/
@@ -357,13 +361,15 @@ class UnreadDeckCommandTest < Minitest::Test
     assert_equal '#eng thread', parsed['items'].first['title']
   end
 
-  def test_deck_does_not_mark_anything_read
+  def test_deck_calls_only_the_read_endpoints_it_is_allowed
     stub_unread_everything
+    cache_avatar('U0TEST00002')
     deck
-    marking = %w[conversations.mark conversations.read subscriptions.thread.mark chat.postMessage chat.update]
-    called = @mock_client.calls.map { |call| call[:method] } & marking
-    assert_empty called, "deck called a write endpoint: #{called.inspect}"
-    refute(@mock_client.calls.any? { |call| call[:method] == 'conversations.mark' })
+    called = @mock_client.calls.map { |call| call[:method] }.uniq.sort
+    unexpected = called - ALLOWED_ENDPOINTS
+    assert_empty unexpected, "deck called endpoints outside its allowlist: #{unexpected.inspect}"
+    assert_includes called, 'conversations.history'
+    assert_includes called, 'subscriptions.thread.getView'
   end
 
   def test_deck_default_limit_is_five
