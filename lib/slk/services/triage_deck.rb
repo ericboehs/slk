@@ -26,7 +26,7 @@ module Slk
       ID_HEX = 12
       WORKSPACE_PATTERN = /\A[A-Za-z0-9 ._-]{1,40}\z/
       DOMAIN_PATTERN = /\A[A-Za-z0-9-]{1,63}\z/
-      LABEL_UNSAFE = /["\\()]/
+      LABEL_UNSAFE = /["\\(){}\[\]\p{Pi}\p{Pf}\u201C\u201D]/
       LABEL_SIGIL = /\A[#@]/
       LABEL_DM_SIGIL = /\A@/
 
@@ -377,7 +377,7 @@ module Slk
       end
 
       def one_line(text, max)
-        value = text.to_s.gsub(/\s+/, ' ').strip
+        value = text.to_s.gsub(/[[:space:]\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/, ' ').strip
         value.length > max ? value[0, max] : value
       end
 
