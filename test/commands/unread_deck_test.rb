@@ -487,7 +487,7 @@ class UnreadDeckCommandTest < Minitest::Test
     assert_equal 'U0TEST09999', item_titled(parsed, '#eng')['from']
   end
 
-  def test_deck_fetches_an_avatar_once_per_run
+  def test_deck_asks_users_info_once_for_the_name_and_once_for_the_avatar
     stub_counts(channels: (1..3).map do |i|
       { 'id' => format('C0ENG%05d', i), 'has_unreads' => true, 'latest' => format('170000000%d.000100', i) }
     end)
@@ -498,6 +498,7 @@ class UnreadDeckCommandTest < Minitest::Test
     deck
     lookups = @mock_client.calls.select { |call| call[:method] == 'users.info' }
     assert_equal 2, lookups.length
+    assert_equal ['U0TEST09998'], lookups.map { |call| call[:params][:user] }.uniq
   end
 
   def test_deck_bot_author_uses_bot_profile_and_skips_avatar_and_user_id
