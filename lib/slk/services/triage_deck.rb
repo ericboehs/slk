@@ -21,13 +21,11 @@ module Slk
       MAX_TITLE = 300
       MAX_FROM = 120
       MAX_AVATAR_DATA = 32_768
-      MAX_PROMPT_LABEL = 60
       MAX_PLACEHOLDER = 80
       ID_HEX = 12
       WORKSPACE_PATTERN = /\A[A-Za-z0-9 ._-]{1,40}\z/
       DOMAIN_PATTERN = /\A[A-Za-z0-9-]{1,63}\z/
       LABEL_UNSAFE = /["\\(){}\[\]\p{Pi}\p{Pf}\u201C\u201D]/
-      LABEL_SIGIL = /\A[#@]/
       LABEL_DM_SIGIL = /\A@/
 
       attr_reader :runner
@@ -159,7 +157,7 @@ module Slk
       end
 
       def add_conversation(record, workspace, channel_id, label, thread_ts)
-        record[:actions] = actions(workspace, channel_id, label, thread_ts)
+        record[:actions] = actions(workspace, channel_id, thread_ts)
         record[:reply] = reply(workspace, channel_id, label, thread_ts)
       end
 
@@ -257,8 +255,8 @@ module Slk
 
       # slack.read with only a channel marks the whole parent channel read and
       # leaves the thread unread, so a thread item offers no direct action.
-      def actions(workspace, channel_id, label, thread_ts)
-        draft = { label: 'Draft reply', prompt: draft_prompt(workspace, channel_id, label, thread_ts) }
+      def actions(workspace, channel_id, thread_ts)
+        draft = { label: 'Draft reply', prompt: draft_prompt(workspace, channel_id, thread_ts) }
         return [draft] if thread_ts
 
         [{ label: 'Mark read',
@@ -267,31 +265,23 @@ module Slk
 
       def reply(workspace, channel_id, label, thread_ts)
         { placeholder: one_line("Reply in #{clean_label(label)}", MAX_PLACEHOLDER),
-          draftPrompt: draft_prompt(workspace, channel_id, label, thread_ts),
-          sendPrompt: send_prompt(workspace, channel_id, label, thread_ts) }
+          draftPrompt: draft_prompt(workspace, channel_id, thread_ts),
+          sendPrompt: send_prompt(workspace, channel_id, thread_ts) }
       end
 
-      # The ids come first and the label, which any sender can choose, last:
-      # quoted, one line, and without the characters that could close the quote
-      # or the parenthesis and start an instruction of their own.
-      def draft_prompt(workspace, channel_id, label, thread_ts)
-        "Draft a reply via slk to #{target(workspace, channel_id, thread_ts)}#{shown_as(label)}."
+      # The prompts name the target by id only. The label is whatever the other
+      # side of the conversation set, so it has no place in an instruction an
+      # agent reads.
+      def draft_prompt(workspace, channel_id, thread_ts)
+        "Draft a reply via slk to #{target(workspace, channel_id, thread_ts)}."
       end
 
-      def send_prompt(workspace, channel_id, label, thread_ts)
-        "Send the typed text as a reply via slk to #{target(workspace, channel_id, thread_ts)}#{shown_as(label)}."
+      def send_prompt(workspace, channel_id, thread_ts)
+        "Send the typed text as a reply via slk to #{target(workspace, channel_id, thread_ts)}."
       end
 
       def target(workspace, channel_id, thread_ts)
         "channel #{channel_id} in workspace #{workspace.name}#{thread_part(thread_ts)}"
-      end
-
-      def shown_as(label)
-        %( (shown as "#{prompt_label(label)}"))
-      end
-
-      def prompt_label(label)
-        one_line(clean_label(label).sub(LABEL_SIGIL, ''), MAX_PROMPT_LABEL)
       end
 
       def clean_label(label)
