@@ -172,7 +172,7 @@ module Slk
       # item is titled, not the "@Ada Lovelace" the label resolver formats. A
       # channel thread keeps its #, which the spec's title wants.
       def title_for(label, thread_ts)
-        text = one_line(clean_label(label), MAX_TITLE)
+        text = one_line(label, MAX_TITLE)
         thread_ts ? "#{text.sub(LABEL_DM_SIGIL, '')} thread" : text
       end
 
@@ -253,8 +253,6 @@ module Slk
         Models::Message.extract_message_text(message)
       end
 
-      # slack.read with only a channel marks the whole parent channel read and
-      # leaves the thread unread, so a thread item offers no direct action.
       def actions(workspace, channel_id, thread_ts)
         draft = { label: 'Draft reply', prompt: draft_prompt(workspace, channel_id, thread_ts) }
         return [draft] if thread_ts
@@ -269,9 +267,6 @@ module Slk
           sendPrompt: send_prompt(workspace, channel_id, thread_ts) }
       end
 
-      # The prompts name the target by id only. The label is whatever the other
-      # side of the conversation set, so it has no place in an instruction an
-      # agent reads.
       def draft_prompt(workspace, channel_id, thread_ts)
         "Draft a reply via slk to #{target(workspace, channel_id, thread_ts)}."
       end
