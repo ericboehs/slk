@@ -131,6 +131,7 @@ module Slk
     autoload :HuddleChannelLabel, 'slk/services/huddle_channel_label'
     autoload :GroupDmLabel, 'slk/services/group_dm_label'
     autoload :ChannelLookup, 'slk/services/channel_lookup'
+    autoload :TriageDeck, 'slk/services/triage_deck'
     autoload :ThreadSubscription, 'slk/services/thread_subscription'
   end
 
