@@ -297,10 +297,10 @@ module Slk
         temp = temp_path(path)
         flags = File::WRONLY | File::CREAT | File::EXCL | File::BINARY
         flags |= File::NOFOLLOW if defined?(File::NOFOLLOW)
-        File.open(temp, flags, 0o600) { |file| file.write(bytes) }
+        File.open(temp, flags, 0o600, binmode: true) { |file| file.write(bytes) }
         File.rename(temp, path)
         true
-      rescue SystemCallError, IOError => e
+      rescue SystemCallError, IOError, EncodingError => e
         debug("Failed to cache avatar: #{e.message}")
         FileUtils.rm_f(temp) if temp
         false

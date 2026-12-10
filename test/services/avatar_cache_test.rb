@@ -418,6 +418,25 @@ class AvatarCacheTest < Minitest::Test
     end
   end
 
+  # bin/slk sets Encoding.default_internal to UTF-8, and a text-mode write of
+  # a PNG's bytes then raised and left a .tmp file behind every time.
+  def test_writes_binary_bytes_when_default_internal_is_utf8
+    png = "\x89PNG\r\n\x1a\n\x00\xff".b
+    saved = Encoding.default_internal
+    with_temp_config do |dir|
+      stub_avatar_profile
+      with_stub_http(http_success(png)) do
+        Encoding.default_internal = Encoding::UTF_8
+        path = build_cache.fetch(workspace, USER_ID)
+
+        assert_equal png, File.binread(path)
+      ensure
+        Encoding.default_internal = saved
+      end
+      assert_empty Dir.glob(File.join(images_dir(dir), '*.tmp'))
+    end
+  end
+
   def test_cached_path_ignores_an_empty_file
     with_temp_config do |dir|
       write_avatar(dir, "#{USER_ID}.png", '')

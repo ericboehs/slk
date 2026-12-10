@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `slk avatar` writes the image in binary mode. Under `Encoding.default_internal = UTF-8` (set by `bin/slk`) every PNG failed with "\x89 from ASCII-8BIT to UTF-8" and left a `.tmp` file in the image cache; an encoding error now also cleans up its temp file.
+
 ## [0.17.0] - 2026-12-08
 
 ### Added
