@@ -392,6 +392,26 @@ class UnreadDeckCommandTest < Minitest::Test
     assert_equal 3, item_titled(parsed, '#eng')['body'].lines.length
   end
 
+  def test_deck_clamps_a_limit_below_one
+    stub_counts(channels: [{ 'id' => 'C0ENG00001', 'has_unreads' => true, 'latest' => '1700000007.000700' }])
+    stub_conversations('C0ENG00001' => { 'id' => 'C0ENG00001', 'name' => 'eng' })
+    stub_history('C0ENG00001' => 7.downto(1).map { |i| msg("170000000#{i}.00010#{i}", 'U0TEST00001', "note #{i}") })
+    parsed = deck(['--deck', '-n', '0'])
+    limit = @mock_client.calls.find { |call| call[:method] == 'conversations.history' }[:params][:limit]
+    assert_equal 1, limit
+    assert_equal 1, item_titled(parsed, '#eng')['body'].lines.length
+  end
+
+  def test_deck_clamps_a_limit_above_the_body_size
+    stub_counts(channels: [{ 'id' => 'C0ENG00001', 'has_unreads' => true, 'latest' => '1700000007.000700' }])
+    stub_conversations('C0ENG00001' => { 'id' => 'C0ENG00001', 'name' => 'eng' })
+    stub_history('C0ENG00001' => 7.downto(1).map { |i| msg("170000000#{i}.00010#{i}", 'U0TEST00001', "note #{i}") })
+    parsed = deck(['--deck', '-n', '50'])
+    limit = @mock_client.calls.find { |call| call[:method] == 'conversations.history' }[:params][:limit]
+    assert_equal 5, limit
+    assert_equal 5, item_titled(parsed, '#eng')['body'].lines.length
+  end
+
   def test_deck_omits_url_when_team_domain_is_unknown
     stub_unread_everything
     @mock_client.stub('team.info', { 'ok' => false, 'error' => 'team_not_found' })

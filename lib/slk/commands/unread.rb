@@ -160,7 +160,9 @@ module Slk
       end
 
       def deck_limit
-        @options[:limit_set] ? @options[:limit] : Services::TriageDeck::DEFAULT_LIMIT
+        return Services::TriageDeck::DEFAULT_LIMIT unless @options[:limit_set]
+
+        @options[:limit].clamp(1, Services::TriageDeck::BODY_MESSAGES)
       end
 
       def fetch_unread_data(workspace)
