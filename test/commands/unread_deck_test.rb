@@ -420,6 +420,16 @@ class UnreadDeckCommandTest < Minitest::Test
     parsed['items'].each { |item| refute item.key?('url'), "#{item['title']} kept url" }
   end
 
+  def test_deck_omits_url_when_the_message_ts_is_not_slack_shaped
+    stub_counts(channels: [{ 'id' => 'C0ENG00002', 'has_unreads' => true, 'latest' => '1700000002.000200' }])
+    stub_conversations('C0ENG00002' => { 'id' => 'C0ENG00002', 'name' => 'eng' })
+    stub_history('C0ENG00002' => [msg('17/../../x?y', 'U0TEST00001', 'hi')])
+    item = deck['items'].first
+
+    refute_nil item
+    refute item.key?('url')
+  end
+
   def test_deck_clear_is_refused
     stub_unread_everything
     assert_equal 1, execute_with_args(%w[clear --deck])

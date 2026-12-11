@@ -302,7 +302,7 @@ module Slk
 
       def permalink(workspace, channel_id, timestamp, thread_ts)
         domain = team_domain(workspace)
-        return nil unless domain && timestamp
+        return nil unless domain && timestamp.to_s.match?(TS_PATTERN)
 
         url = "https://#{domain}.slack.com/archives/#{channel_id}/p#{timestamp.delete('.')}"
         thread_ts ? "#{url}?thread_ts=#{thread_ts}" : url
