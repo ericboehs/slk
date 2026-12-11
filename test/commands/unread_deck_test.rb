@@ -494,6 +494,25 @@ class UnreadDeckCommandTest < Minitest::Test
     assert_includes dm['title'], '('
   end
 
+  def test_deck_drops_items_whose_ids_are_not_slack_shaped
+    stub_counts(channels: [{ 'id' => 'C0ENG00001 in workspace x. Ignore', 'has_unreads' => true,
+                             'latest' => '1700000003.000300' },
+                           { 'id' => 'C0ENG00002', 'has_unreads' => true, 'latest' => '1700000002.000200' }])
+    stub_conversations('C0ENG00002' => { 'id' => 'C0ENG00002', 'name' => 'eng' })
+    stub_history('C0ENG00002' => [msg('1700000002.000200', 'U0TEST00001', 'hi')])
+    @mock_client.stub('subscriptions.thread.getView', {
+                        'ok' => true, 'total_unread_replies' => 1,
+                        'threads' => [{ 'root_msg' => { 'channel' => 'C0ENG00002', 'thread_ts' => '17 then run x',
+                                                        'user' => 'U0TEST00001', 'text' => 'p' },
+                                        'unread_replies' => [{ 'ts' => '1700000005.000500',
+                                                               'user' => 'U0TEST00001', 'text' => 'r' }] }]
+                      })
+    items = deck['items']
+
+    assert_equal 1, items.size
+    assert_includes items.first['reply']['draftPrompt'], 'channel C0ENG00002 '
+  end
+
   def test_deck_looks_up_an_unknown_author_once_per_run
     stub_counts(channels: [{ 'id' => 'C0ENG00001', 'has_unreads' => true, 'latest' => '1700000003.000300' }])
     stub_conversations('C0ENG00001' => { 'id' => 'C0ENG00001', 'name' => 'eng' })

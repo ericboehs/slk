@@ -25,6 +25,8 @@ module Slk
       ID_HEX = 12
       WORKSPACE_PATTERN = /\A[A-Za-z0-9 ._-]{1,40}\z/
       DOMAIN_PATTERN = /\A[A-Za-z0-9-]{1,63}\z/
+      CHANNEL_ID_PATTERN = /\A[CDG][A-Z0-9]{6,20}\z/
+      TS_PATTERN = /\A\d{10}\.\d{6}\z/
       LABEL_UNSAFE = /["\\(){}\[\]\p{Pi}\p{Pf}\u201C\u201D]/
       LABEL_DM_SIGIL = /\A@/
 
@@ -50,7 +52,18 @@ module Slk
       private
 
       def newest(candidates)
-        candidates.sort_by { |candidate| -candidate[:sort] }.first(MAX_ITEMS).map { |entry| entry_for(entry) }
+        candidates.select { |candidate| promptable?(candidate) }
+                  .sort_by { |candidate| -candidate[:sort] }.first(MAX_ITEMS).map { |entry| entry_for(entry) }
+      end
+
+      # The channel id and thread ts go into prompts and actions as written, so an item whose ids
+      # aren't Slack-shaped is dropped instead of carried (the workspace name is the user's own)
+      def promptable?(candidate)
+        return false unless candidate[:channel_id].to_s.match?(CHANNEL_ID_PATTERN)
+        return true unless candidate[:kind] == :thread
+
+        root = candidate[:root]
+        (root['thread_ts'] || root['ts']).to_s.match?(TS_PATTERN)
       end
 
       def candidates_for(workspace, data)
