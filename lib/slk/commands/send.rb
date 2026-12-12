@@ -9,7 +9,7 @@ module Slk
 
       Request = Data.define(:resolved, :raw_target, :text, :thread_ts, :broadcast)
       REFUSAL = 'Sending a Slack message needs a terminal prompt or --yes (use --dry-run to preview).'
-      TS_PATTERN = /\A\d+\.\d+\z/
+      TS_PATTERN = Support::SlackIds::TS
 
       def initialize(args, runner:, input: $stdin)
         @input = input

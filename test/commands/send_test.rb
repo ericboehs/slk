@@ -154,6 +154,15 @@ class SendCommandTest < Minitest::Test
     assert_includes err.message, 'Invalid thread timestamp'
   end
 
+  # Slack ts always carries six decimal digits, so a shorter form would fail at
+  # the API with message_not_found. Refuse it here with a message that says why.
+  def test_rejects_a_thread_ts_with_the_wrong_number_of_decimals
+    cmd = build_command(['C123', 'hello', '--thread', '1764878120.44', '--yes'])
+
+    err = assert_raises(Slk::UsageError) { cmd.execute }
+    assert_includes err.message, 'Invalid thread timestamp'
+  end
+
   def test_rejects_empty_message
     cmd = build_command(['C123', '   ', '--yes'])
 

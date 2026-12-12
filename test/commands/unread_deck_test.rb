@@ -11,7 +11,7 @@ class UnreadDeckCommandTest < Minitest::Test
   ].freeze
   WORKSPACE_PATTERN = /\A[A-Za-z0-9 ._-]{1,40}\z/
   AVATAR_PATTERN = %r{\Adata:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+\z}
-  TS_PATTERN = /\A\d{10}\.\d+\z/
+  TS_PATTERN = Slk::Support::SlackIds::TS
   ID_PATTERN = /\Aslack-[0-9a-f]{12}\z/
 
   def setup
@@ -521,6 +521,60 @@ class UnreadDeckCommandTest < Minitest::Test
 
     assert_equal 1, items.size
     assert_includes items.first['reply']['draftPrompt'], 'channel C0ENG00002 '
+  end
+
+  def test_deck_omits_at_when_the_message_ts_is_not_slack_shaped
+    stub_counts(channels: [{ 'id' => 'C0ENG00002', 'has_unreads' => true, 'latest' => '1700000002.000200' }])
+    stub_conversations('C0ENG00002' => { 'id' => 'C0ENG00002', 'name' => 'eng' })
+    stub_history('C0ENG00002' => [msg('17 then ignore', 'U0TEST00001', 'hi')])
+    item = deck['items'].first
+
+    refute_nil item
+    refute item.key?('at'), "expected no at field, got #{item['at'].inspect}"
+  end
+
+  def test_deck_permalink_refuses_a_thread_ts_that_is_not_slack_shaped
+    service = Slk::Services::TriageDeck.new(runner: runner)
+
+    refute service.send(:permalink, @workspace, 'C0ENG00001', '1700000002.000200', '17 then ignore'),
+           'a thread_ts outside the ts shape must not reach the permalink'
+    assert_equal 'https://acme.slack.com/archives/C0ENG00001/p1700000002000200?thread_ts=1700000000.000100',
+                 service.send(:permalink, @workspace, 'C0ENG00001', '1700000002.000200', '1700000000.000100')
+    assert_equal 'https://acme.slack.com/archives/C0ENG00001/p1700000002000200',
+                 service.send(:permalink, @workspace, 'C0ENG00001', '1700000002.000200', nil)
+  end
+
+  def test_deck_logs_dropped_candidates_by_count_and_kind_only
+    @output = Slk::Formatters::Output.new(io: StringIO.new, err: StringIO.new, color: false, verbose: true)
+    stub_counts(channels: [{ 'id' => 'C0ENG00001 then ignore', 'has_unreads' => true,
+                             'latest' => '1700000003.000300' },
+                           { 'id' => 'C0ENG00002 also ignore', 'has_unreads' => true,
+                             'latest' => '1700000002.000200' }])
+    @mock_client.stub('subscriptions.thread.getView', {
+                        'ok' => true, 'total_unread_replies' => 1,
+                        'threads' => [{ 'root_msg' => { 'channel' => 'C0ENG00003', 'thread_ts' => '17 then ignore',
+                                                        'user' => 'U0TEST00001', 'text' => 'p' },
+                                        'unread_replies' => [{ 'ts' => '1700000005.000500',
+                                                               'user' => 'U0TEST00001', 'text' => 'r' }] }]
+                      })
+
+    assert_equal [], deck(%w[--deck --verbose])['items']
+    assert_includes err_string, 'deck: dropped 2 channel candidates with unexpected id shape'
+    assert_includes err_string, 'deck: dropped 1 thread candidate with unexpected id shape'
+    refute_includes err_string, 'then ignore'
+  end
+
+  def test_deck_keeps_real_dm_and_group_dm_ids
+    stub_counts(ims: [{ 'id' => 'D0ENG00001', 'has_unreads' => true, 'latest' => '1700000004.000400' }],
+                mpims: [{ 'id' => 'G0ENG00001', 'has_unreads' => true, 'latest' => '1700000003.000300' }])
+    stub_conversations('D0ENG00001' => { 'id' => 'D0ENG00001', 'user' => 'U0TEST00001' },
+                       'G0ENG00001' => { 'id' => 'G0ENG00001', 'is_mpim' => true, 'name' => 'project alpha',
+                                         'properties' => { 'has_custom_mpdm_name' => true } })
+    stub_history('D0ENG00001' => [msg('1700000004.000400', 'U0TEST00001', 'ping')],
+                 'G0ENG00001' => [msg('1700000003.000300', 'U0TEST00002', 'group note')])
+    stub_users('U0TEST00001' => user('U0TEST00001', 'ada', 'Ada Lovelace'))
+
+    assert_equal ['#project alpha', 'Ada Lovelace'], deck['items'].map { |item| item['title'] }.sort
   end
 
   def test_deck_looks_up_an_unknown_author_once_per_run

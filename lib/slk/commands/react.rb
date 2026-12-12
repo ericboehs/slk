@@ -9,7 +9,7 @@ module Slk
 
       Request = Data.define(:resolved, :raw_target, :timestamp, :emoji)
       REFUSAL = 'Changing a Slack reaction needs a terminal prompt or --yes (use --dry-run to preview).'
-      TS_PATTERN = /\A\d+\.\d+\z/
+      TS_PATTERN = Support::SlackIds::TS
       EMOJI_NAME_PATTERN = /\A[a-zA-Z0-9_+-]+(?:::[a-zA-Z0-9_-]+)?\z/
 
       # Slack knows an emoji under one name, and reactions.add rejects the

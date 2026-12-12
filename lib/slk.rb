@@ -217,6 +217,7 @@ module Slk
   module Support
     autoload :XdgPaths, 'slk/support/xdg_paths'
     autoload :SlackUrlParser, 'slk/support/slack_url_parser'
+    autoload :SlackIds, 'slk/support/slack_ids'
     autoload :InlineImages, 'slk/support/inline_images'
     autoload :AttachmentFetching, 'slk/support/attachment_fetching'
     autoload :ImagePreview, 'slk/support/image_preview'

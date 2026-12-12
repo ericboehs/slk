@@ -139,6 +139,15 @@ class ReactCommandTest < Minitest::Test
     assert_includes err.message, 'Invalid message timestamp'
   end
 
+  # A ts Slack never issues cannot identify a message, so refuse it before the
+  # API does with message_not_found.
+  def test_rejects_a_timestamp_with_the_wrong_number_of_decimals
+    cmd = build_command(['C123', '1764878120.44', 'eyes', '--yes'])
+
+    err = assert_raises(Slk::UsageError) { cmd.execute }
+    assert_includes err.message, 'Invalid message timestamp'
+  end
+
   def test_unknown_option_and_usage_errors
     assert_equal 1, build_command(['--bogus']).execute
     assert_raises(Slk::UsageError) { build_command([]).execute }

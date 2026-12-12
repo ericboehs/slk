@@ -26,7 +26,7 @@ module Slk
       WORKSPACE_PATTERN = /\A[A-Za-z0-9 ._-]{1,40}\z/
       DOMAIN_PATTERN = /\A[A-Za-z0-9-]{1,63}\z/
       CHANNEL_ID_PATTERN = /\A[CDG][A-Z0-9]{6,20}\z/
-      TS_PATTERN = /\A\d{10}\.\d{6}\z/
+      TS_PATTERN = Support::SlackIds::TS
       LABEL_UNSAFE = /["\\(){}\[\]\p{Pi}\p{Pf}\u201C\u201D]/
       LABEL_DM_SIGIL = /\A@/
 
@@ -52,8 +52,19 @@ module Slk
       private
 
       def newest(candidates)
-        candidates.select { |candidate| promptable?(candidate) }
-                  .sort_by { |candidate| -candidate[:sort] }.first(MAX_ITEMS).map { |entry| entry_for(entry) }
+        kept, dropped = candidates.partition { |candidate| promptable?(candidate) }
+        log_dropped(dropped)
+        kept.sort_by { |candidate| -candidate[:sort] }.first(MAX_ITEMS).map { |entry| entry_for(entry) }
+      end
+
+      # A dropped candidate leaves no other trace, so say how many of each kind
+      # went missing. Only the kind and the count: the value that failed the
+      # shape check is exactly the untrusted string, so it never reaches a log.
+      def log_dropped(dropped)
+        dropped.group_by { |candidate| candidate[:kind] }.each do |kind, group|
+          noun = group.size == 1 ? 'candidate' : 'candidates'
+          debug("deck: dropped #{group.size} #{kind} #{noun} with unexpected id shape")
+        end
       end
 
       # The channel id and thread ts go into prompts and actions as written, so an item whose ids
@@ -164,7 +175,7 @@ module Slk
       # rubocop:enable Metrics/ParameterLists
 
       def add_meta(record, workspace, latest, badge)
-        record[:at] = latest['ts'] if latest && latest['ts']
+        record[:at] = latest['ts'] if latest && latest['ts'].to_s.match?(TS_PATTERN)
         record[:workspace] = workspace_label(workspace)
         record[:badge] = badge if badge
       end
@@ -303,6 +314,7 @@ module Slk
       def permalink(workspace, channel_id, timestamp, thread_ts)
         domain = team_domain(workspace)
         return nil unless domain && timestamp.to_s.match?(TS_PATTERN)
+        return nil unless thread_ts.nil? || thread_ts.to_s.match?(TS_PATTERN)
 
         url = "https://#{domain}.slack.com/archives/#{channel_id}/p#{timestamp.delete('.')}"
         thread_ts ? "#{url}?thread_ts=#{thread_ts}" : url
