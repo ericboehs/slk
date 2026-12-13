@@ -40,6 +40,16 @@ class SlackUrlParserTest < Minitest::Test
     assert result.thread?
   end
 
+  def test_ignores_thread_ts_that_is_not_ten_dot_six_digits
+    %w[1.2 12345.678 1234567890.12345 1234567890.1234567 abc.def].each do |bad|
+      result = @parser.parse("https://boehs.slack.com/archives/C0123ABC/p1234567890123456?thread_ts=#{bad}")
+
+      assert_nil result.thread_ts, "thread_ts=#{bad} should not be accepted"
+      refute result.thread?
+      assert_equal '1234567890.123456', result.msg_ts
+    end
+  end
+
   def test_ts_returns_thread_ts_when_present
     result = @parser.parse('https://boehs.slack.com/archives/C0123ABC/p1234567890123456?thread_ts=1234567890.111111')
 

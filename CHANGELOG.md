@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `send --thread` and `react` now require Slack's 10.6 timestamp form (ten digits, a dot, six digits, for example `1234567890.123456`); other shapes are rejected.
+
 ### Added
 
 - `slk unread --deck` prints a triage-deck canvas widget as one JSON document (`{"type":"triage-deck","title":"slk unread","items":[...]}`) with one item per unread channel, DM, group DM and thread, newest first. Each item has the title, author, cached avatar, latest message as `summary`, the last five messages as `body`, and a Slack permalink. Channel and DM items carry `Mark read` and `Draft reply` actions; a thread item carries only `Draft reply`, because a mark read without a thread would clear its whole parent channel. `-n N` sets the messages read per conversation (1-5, default 5) and `-w NAME` limits it to one workspace. Read-only: it never marks anything read, and `--deck clear` is refused. The reply prompts name the target by channel id, workspace and thread, never by the label the other side chose.
