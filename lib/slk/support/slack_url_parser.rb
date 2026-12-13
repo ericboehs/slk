@@ -8,7 +8,7 @@ module Slk
       # Channel IDs: C=channel, G=group DM, D=direct message
       URL_PATTERNS = [
         # https://workspace.slack.com/archives/C123ABC/p1234567890123456
-        %r{https?://([^.]+)\.slack\.com/archives/([CDG][A-Z0-9]+)/p(\d+)(?:\?thread_ts=(\d{10}\.\d{6})(?!\d))?},
+        %r{https?://([^.]+)\.slack\.com/archives/([CDG][A-Z0-9]+)/p(\d+)(?:\?thread_ts=(\d+\.\d+))?},
         # https://workspace.slack.com/archives/C123ABC (no message)
         %r{https?://([^.]+)\.slack\.com/archives/([CDG][A-Z0-9]+)/?$}
       ].freeze
