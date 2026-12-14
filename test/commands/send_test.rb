@@ -147,6 +147,19 @@ class SendCommandTest < Minitest::Test
     assert_includes err.message, '--broadcast'
   end
 
+  def test_rejects_invalid_url_thread_ts
+    %w[1234.0001 abc].each do |ts|
+      url = "https://acme.slack.com/archives/C123/p1764878121000000?thread_ts=#{ts}"
+      err = assert_raises(Slk::UsageError) { build_command([url, 'hello', '--yes']).execute }
+      assert_includes err.message, 'Invalid thread timestamp'
+    end
+  end
+
+  def test_rejects_invalid_url_message_ts_as_parent
+    url = 'https://acme.slack.com/archives/C123/p1234000000'
+    assert_raises(Slk::UsageError) { build_command([url, 'hello', '--yes']).execute }
+  end
+
   def test_rejects_invalid_thread_ts
     cmd = build_command(['C123', 'hello', '--thread', 'not-a-ts', '--yes'])
 

@@ -8,7 +8,8 @@ module Slk
       # Channel IDs: C=channel, G=group DM, D=direct message
       URL_PATTERNS = [
         # https://workspace.slack.com/archives/C123ABC/p1234567890123456
-        %r{https?://([^.]+)\.slack\.com/archives/([CDG][A-Z0-9]+)/p(\d+)(?:\?thread_ts=(\d+\.\d+))?},
+        %r{https?://([^.]+)\.slack\.com/archives/([CDG][A-Z0-9]+)/p([^/?#\s]+)
+           (?:\?(?:[^&#\s]*&)*?thread_ts=([^&#\s]*))?}x,
         # https://workspace.slack.com/archives/C123ABC (no message)
         %r{https?://([^.]+)\.slack\.com/archives/([CDG][A-Z0-9]+)/?$}
       ].freeze
@@ -48,12 +49,22 @@ module Slk
       private
 
       def build_result(match)
+        msg_ts = format_ts(match[3])
+        validate_ts!(msg_ts, 'message') if msg_ts
+        validate_ts!(match[4], 'thread') if match[4]
+
         Result.new(
           workspace: match[1],
           channel_id: match[2],
-          msg_ts: match[3] ? format_ts(match[3]) : nil,
+          msg_ts: msg_ts,
           thread_ts: match[4]
         )
+      end
+
+      def validate_ts!(timestamp, kind)
+        return if timestamp.match?(SlackIds::TS)
+
+        raise UsageError, "Invalid #{kind} timestamp '#{timestamp}'. Expected Slack ts like 1764878120.441900."
       end
 
       # Convert Slack URL timestamp format to API format
@@ -61,15 +72,9 @@ module Slk
       def format_ts(url_ts)
         return nil unless url_ts
 
-        # Remove 'p' prefix if present
-        ts = url_ts.sub(/^p/, '')
+        return url_ts if url_ts.length <= 6
 
-        # Insert decimal point
-        if ts.length > 6
-          "#{ts[0..-7]}.#{ts[-6..]}"
-        else
-          ts
-        end
+        "#{url_ts[0..-7]}.#{url_ts[-6..]}"
       end
     end
   end

@@ -86,23 +86,22 @@ class ThreadCommandTest < Minitest::Test
     @mock_client.stub('conversations.replies', {
                         'ok' => true,
                         'messages' => [
-                          { 'ts' => '1234.0001', 'user' => 'U123', 'text' => 'Parent',
-                            'thread_ts' => '1234.0001' },
-                          { 'ts' => '1234.0002', 'user' => 'U456', 'text' => 'Reply',
-                            'thread_ts' => '1234.0001' }
+                          { 'ts' => '1234000001.000000', 'user' => 'U123', 'text' => 'Parent',
+                            'thread_ts' => '1234000001.000000' },
+                          { 'ts' => '1234000002.000000', 'user' => 'U456', 'text' => 'Reply',
+                            'thread_ts' => '1234000001.000000' }
                         ]
                       })
 
-    command = build_command(['https://test.slack.com/archives/C123/p1234000002000000?thread_ts=1234.0001'])
-    stub_target_resolver(command, msg_ts: '1234000002.000000', thread_ts: '1234.0001')
+    command = build_command(['https://test.slack.com/archives/C123/p1234000002000000?thread_ts=1234000001.000000'])
+    stub_target_resolver(command, msg_ts: '1234000002.000000', thread_ts: '1234000001.000000')
 
     result = command.execute
 
     assert_equal 0, result
-    # Should use thread_ts (1234.0001) as the ts param for replies API
     replies_call = @mock_client.calls.find { |c| c[:method] == 'conversations.replies' }
     assert replies_call, 'Expected conversations.replies to be called'
-    assert_equal '1234.0001', replies_call[:params][:ts]
+    assert_equal '1234000001.000000', replies_call[:params][:ts]
   end
 
   def test_json_output
@@ -199,16 +198,17 @@ class ThreadCommandTest < Minitest::Test
   end
 
   def test_subscribe_uses_thread_ts_from_reply_url
-    stub_parent_lookup
+    parent = '1234000001.000000'
+    stub_parent_lookup(parent)
 
-    command = build_command(['subscribe',
-                             'https://test.slack.com/archives/C123/p1234000002000000?thread_ts=1234.0001'])
-    stub_target_resolver(command, msg_ts: '1234.0002', thread_ts: '1234.0001')
+    url = "https://test.slack.com/archives/C123/p1234000002000000?thread_ts=#{parent}"
+    command = build_command(['subscribe', url])
+    stub_target_resolver(command, msg_ts: '1234000002.000000', thread_ts: parent)
 
     command.execute
 
-    assert_equal '1234.0001', call_for('conversations.replies')[:params][:ts]
-    assert_equal '1234.0001', call_for('subscriptions.thread.add')[:params][:thread_ts]
+    assert_equal parent, call_for('conversations.replies')[:params][:ts]
+    assert_equal parent, call_for('subscriptions.thread.add')[:params][:thread_ts]
   end
 
   def test_unsubscribe_unfollows_thread
@@ -299,10 +299,10 @@ class ThreadCommandTest < Minitest::Test
 
   private
 
-  def stub_parent_lookup
+  def stub_parent_lookup(parent = '1234.0001')
     @mock_client.stub('conversations.replies', {
                         'ok' => true,
-                        'messages' => [{ 'ts' => '1234.0001', 'thread_ts' => '1234.0001',
+                        'messages' => [{ 'ts' => parent, 'thread_ts' => parent,
                                          'latest_reply' => '1234.0003', 'text' => 'Parent' }]
                       })
   end

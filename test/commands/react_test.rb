@@ -132,6 +132,14 @@ class ReactCommandTest < Minitest::Test
     assert_includes err.message, 'Invalid emoji name'
   end
 
+  def test_rejects_invalid_url_thread_ts
+    %w[1234.0001 abc].each do |ts|
+      url = "https://acme.slack.com/archives/C123/p1764878121000000?thread_ts=#{ts}"
+      err = assert_raises(Slk::UsageError) { build_command([url, 'eyes', '--yes']).execute }
+      assert_includes err.message, 'Invalid thread timestamp'
+    end
+  end
+
   def test_rejects_invalid_timestamp
     cmd = build_command(['C123', 'bogus', 'eyes', '--yes'])
 
