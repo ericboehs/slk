@@ -153,9 +153,13 @@ slk messages general --json     # Output as JSON
 
 ```bash
 slk thread <url>                # View a thread
+slk thread <url> --widget       # Read-only slack-thread canvas JSON
+slk thread <url> --widget --no-media  # Omit avatars, custom images, icon and theme
 slk thread subscribe <url>      # Follow a thread without replying
 slk thread unsubscribe <url>    # Stop following it
 ```
+
+`slk thread https://acme.slack.com/archives/C123/p1234567890123456 --widget` prints one JSON object ready to pass to a canvas. A reply link includes the parent and all replies. A standalone post gets its own reply target. The widget preserves Slack links and mentions, converts standard emoji to Unicode (`slk emoji sync-standard` loads the full table), and embeds available images without marking anything read. Debug output (`-v` or `--debug`) goes to stderr.
 
 Subscribing treats existing replies as read, so only new replies show up under Threads in `slk unread` (and in Slack's own Threads view). Requires a session (`xoxc`) token.
 

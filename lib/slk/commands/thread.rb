@@ -27,6 +27,7 @@ module Slk
 
       def dispatch
         action = positional_args.first
+        return error('--widget is read-only') if @options[:widget] && SUBSCRIPTION_ACTIONS.include?(action)
         return change_subscription(action, positional_args[1]) if SUBSCRIPTION_ACTIONS.include?(action)
 
         resolve_and_display_thread
@@ -40,6 +41,8 @@ module Slk
         return url_required_error unless parsed&.message?
 
         resolved = target_resolver.resolve(target, default_workspace: target_workspaces.first)
+        return display_widget(resolved, parsed.workspace) if @options[:widget]
+
         fetch_and_display_messages(resolved)
       end
 
@@ -66,6 +69,26 @@ module Slk
       end
 
       protected
+
+      def handle_option(arg, args, remaining)
+        case arg
+        when '--widget' then @options[:widget] = true
+        when '--no-media' then @options[:no_media] = true
+        when '--debug' then @options[:verbose] = true
+        else super
+        end
+      end
+
+      def display_widget(resolved, domain)
+        api = runner.conversations_api(resolved.workspace.name)
+        widget = Services::ThreadWidget.new(runner: runner, workspace: resolved.workspace, channel: resolved.channel_id,
+                                            domain: domain, media: !@options[:no_media])
+        spec = widget.document(resolved.thread_ts || resolved.msg_ts) do |ts|
+          fetch_all_thread_replies(api, resolved.channel_id, ts)
+        end
+        output_json(spec)
+        0
+      end
 
       def usage_error
         error('Usage: slk thread <url>')
@@ -157,13 +180,16 @@ module Slk
           s.option('--no-names', 'Skip user name lookups (faster)')
           s.option('--fetch-attachments', 'Download files/images to local cache (~/.cache/slk/files/)')
           s.option('--json', 'Output as JSON')
-          s.option('-v, --verbose', 'Show debug information')
+          s.option('--widget', 'Print a read-only slack-thread canvas widget as JSON')
+          s.option('--no-media', 'Omit widget images and theme')
+          s.option('-v, --verbose, --debug', 'Show debug information')
         end
       end
 
       def add_examples_section(help)
         help.section('EXAMPLES') do |s|
           s.item('slk thread https://work.slack.com/archives/C123/p1234567890123456', 'View thread')
+          s.item('slk thread https://acme.slack.com/archives/C123/p1234567890123456 --widget', 'Thread widget JSON')
           s.item('slk thread subscribe https://work.slack.com/archives/C123/p1234567890123456', 'Follow thread')
           s.item('slk thread unsubscribe https://work.slack.com/archives/C123/p1234567890123456', 'Unfollow thread')
         end

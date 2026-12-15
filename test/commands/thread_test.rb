@@ -290,6 +290,54 @@ class ThreadCommandTest < Minitest::Test
     refute_includes @err.string, 'xoxc'
   end
 
+  def test_widget_parent_first
+    stub_replies_response
+    @mock_client.stub('team.info', { 'team' => { 'domain' => 'acme' } })
+    spec = widget('1234.0001', '--debug')
+    assert_equal 'slack-thread', spec['type']
+    timestamps = spec['messages'].map { |message| message['ts'] }
+    assert_equal %w[1234.0001 1234.0002 1234.0003], timestamps
+    assert_equal '1234.0001', spec.dig('reply', 'direct', 'thread')
+    assert_equal 'https://acme.slack.com/archives/C123/p12340001', spec['url']
+  end
+
+  def test_widget_reply_without_query_string
+    @mock_client.stub('conversations.replies', lambda { |params|
+      first = { 'ts' => '1234.0001', 'text' => 'parent' }
+      last = { 'ts' => '1234.0002', 'thread_ts' => first['ts'] }
+      { 'messages' => params[:ts] == last['ts'] ? [last] : [first, last] }
+    })
+    spec = widget('1234.0002')
+    assert_equal 'parent', spec.dig('messages', 0, 'text')
+    assert_equal '1234.0001', spec.dig('reply', 'direct', 'thread')
+    calls = @mock_client.calls.count { |call| call[:method] == 'conversations.replies' }
+    assert_equal 2, calls
+  end
+
+  def test_widget_single_post_without_media
+    post = { 'ts' => '1234.0001', 'text' => '<@U123> :robot:', 'bot_profile' => { 'name' => 'Robot' },
+             'reactions' => [{ 'name' => '+1', 'count' => 2, 'users' => ['U123'] }] }
+    @mock_client.stub('conversations.replies', { 'messages' => [post] })
+    @mock_client.stub('auth.test', { 'user_id' => 'U123' })
+    @mock_client.stub('users.info', { 'ok' => true, 'user' => { 'name' => 'Ada' } })
+    spec = widget(post['ts'], '--no-media')
+    assert_equal post['ts'], spec.dig('reply', 'direct', 'thread')
+    assert_equal 'Ada', spec.dig('users', 'U123')
+    assert_empty spec.keys & %w[emoji theme workspaceIcon]
+    message = spec.fetch('messages').fetch(0)
+    refute message.key?('avatarData')
+    assert_equal 'Robot', message['name']
+    assert_equal '<@U123> 🤖', message['text']
+    assert_equal [{ 'e' => '👍', 'n' => 2, 'on' => true }], message['reactions']
+    refute call_for('users.prefs.get')
+  end
+
+  def test_widget_refuses_subscription
+    assert_equal 1, build_command(%w[subscribe https://test.slack.com/archives/C123/p1234000001000000 --widget]).execute
+    assert_empty @mock_client.calls
+    assert_includes @err.string, 'read-only'
+  end
+
   def test_help_lists_subscription_actions
     build_command(['--help']).execute
 
@@ -298,6 +346,13 @@ class ThreadCommandTest < Minitest::Test
   end
 
   private
+
+  def widget(timestamp, *flags)
+    command = build_command(['https://test.slack.com/archives/C123/p1234000001000000', '--widget', *flags])
+    stub_target_resolver(command, msg_ts: timestamp)
+    assert_equal 0, command.execute, @err.string
+    JSON.parse(@io.string)
+  end
 
   def stub_parent_lookup(parent = '1234.0001')
     @mock_client.stub('conversations.replies', {

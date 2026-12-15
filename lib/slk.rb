@@ -131,6 +131,11 @@ module Slk
     autoload :HuddleChannelLabel, 'slk/services/huddle_channel_label'
     autoload :GroupDmLabel, 'slk/services/group_dm_label'
     autoload :ChannelLookup, 'slk/services/channel_lookup'
+    autoload :CustomEmojiData, 'slk/services/custom_emoji_data'
+    autoload :EmojiInliner, 'slk/services/emoji_inliner'
+    autoload :ThreadWidget, 'slk/services/thread_widget'
+    autoload :WorkspaceIcon, 'slk/services/workspace_icon'
+    autoload :WorkspaceTheme, 'slk/services/workspace_theme'
     autoload :TriageDeck, 'slk/services/triage_deck'
     autoload :ThreadSubscription, 'slk/services/thread_subscription'
   end
