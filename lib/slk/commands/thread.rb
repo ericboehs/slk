@@ -163,9 +163,9 @@ module Slk
 
       def add_examples_section(help)
         help.section('EXAMPLES') do |s|
-          s.item('slk thread https://work.slack.com/archives/C123/p1234567890', 'View thread')
-          s.item('slk thread subscribe https://work.slack.com/archives/C123/p1234567890', 'Follow thread')
-          s.item('slk thread unsubscribe https://work.slack.com/archives/C123/p1234567890', 'Unfollow thread')
+          s.item('slk thread https://work.slack.com/archives/C123/p1234567890123456', 'View thread')
+          s.item('slk thread subscribe https://work.slack.com/archives/C123/p1234567890123456', 'Follow thread')
+          s.item('slk thread unsubscribe https://work.slack.com/archives/C123/p1234567890123456', 'Unfollow thread')
         end
       end
     end

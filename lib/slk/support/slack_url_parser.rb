@@ -50,7 +50,7 @@ module Slk
 
       def build_result(match)
         msg_ts = format_ts(match[3])
-        validate_ts!(msg_ts, 'message') if msg_ts
+        validate_ts!(msg_ts, 'message', "p#{match[3]}") if msg_ts
         validate_ts!(match[4], 'thread') if match[4]
 
         Result.new(
@@ -61,10 +61,10 @@ module Slk
         )
       end
 
-      def validate_ts!(timestamp, kind)
+      def validate_ts!(timestamp, kind, raw = timestamp)
         return if timestamp.match?(SlackIds::TS)
 
-        raise UsageError, "Invalid #{kind} timestamp '#{timestamp}'. Expected Slack ts like 1764878120.441900."
+        raise UsageError, "Invalid #{kind} timestamp '#{raw}'. Expected Slack ts like 1764878120.441900."
       end
 
       # Convert Slack URL timestamp format to API format

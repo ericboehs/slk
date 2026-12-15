@@ -29,6 +29,36 @@ class SlackUrlParserTest < Minitest::Test
     refute result.thread?
   end
 
+  def test_rejects_invalid_message_timestamps_as_entered
+    %w[p1234567890 p123456789012345x].each do |timestamp|
+      error = assert_raises(Slk::UsageError) { @parser.parse("https://work.slack.com/archives/C1/#{timestamp}") }
+
+      assert_includes error.message, "Invalid message timestamp '#{timestamp}'"
+    end
+  end
+
+  def test_rejects_invalid_thread_timestamp_after_cid
+    error = assert_raises(Slk::UsageError) do
+      @parser.parse('https://work.slack.com/archives/C1/p1234567890123456?cid=C1&thread_ts=bad')
+    end
+
+    assert_includes error.message, "Invalid thread timestamp 'bad'"
+  end
+
+  def test_rejects_empty_thread_timestamp
+    error = assert_raises(Slk::UsageError) do
+      @parser.parse('https://work.slack.com/archives/C1/p1234567890123456?thread_ts=')
+    end
+
+    assert_includes error.message, "Invalid thread timestamp ''"
+  end
+
+  def test_parses_thread_timestamp_after_cid_without_fragment
+    url = 'https://work.slack.com/archives/C1/p1234567890123456?cid=C1&thread_ts=1234567890.111111#frag'
+
+    assert_equal '1234567890.111111', @parser.parse(url).thread_ts
+  end
+
   def test_parses_thread_url
     result = @parser.parse('https://boehs.slack.com/archives/C0123ABC/p1234567890123456?thread_ts=1234567890.111111')
 
