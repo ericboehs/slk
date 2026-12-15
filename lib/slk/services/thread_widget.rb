@@ -2,9 +2,33 @@
 
 module Slk
   module Services
+    # Keep the pretty-printed document within the canvas budget without losing text.
+    module WidgetMediaBudget
+      MAX_BYTES = 240 * 1024
+
+      private
+
+      def trim_media(spec)
+        return spec if JSON.pretty_generate(spec).bytesize <= MAX_BYTES
+
+        spec.delete(:emoji)
+        excess = JSON.pretty_generate(spec).bytesize - MAX_BYTES
+        spec[:messages].each do |row|
+          break unless excess.positive?
+
+          avatar = row.delete(:avatarData)
+          # Each avatar occupies one indented line in output_json.
+          excess -= "      \"avatarData\": #{avatar.to_json},\n".bytesize if avatar
+        end
+        spec.delete(:workspaceIcon) if excess.positive?
+        spec
+      end
+    end
+
     # A self-contained, read-only Slack thread for a canvas renderer.
     class ThreadWidget
       include Support::UserResolver
+      include WidgetMediaBudget
 
       attr_reader :runner
 
@@ -23,7 +47,7 @@ module Slk
         rows = thread_rows(timestamp, &)
         spec = header(rows.first.fetch('ts')).merge(users: mentions(rows), messages: rows.map { |row| message(row) })
         spec.merge!(media) if @media
-        spec.compact
+        trim_media(spec.compact)
       end
 
       private
@@ -51,6 +75,8 @@ module Slk
       def permalink(parent)
         domain = MetaCache.read(cache_store, workspace, 'team_domain') || team['domain']
         domain = @domain unless TriageDeck::DOMAIN_PATTERN.match?(domain.to_s)
+        return unless TriageDeck::DOMAIN_PATTERN.match?(domain.to_s)
+
         "https://#{domain}.slack.com/archives/#{@channel}/p#{parent.delete('.')}"
       end
 
@@ -65,18 +91,21 @@ module Slk
       end
 
       def mentions(rows)
-        ids = rows.flat_map { |row| row['text'].to_s.scan(/<@(U[A-Z0-9]+)(?:\|[^>]*)?>/).flatten }
+        ids = rows.flat_map { |row| row['text'].to_s.scan(/<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/).flatten }
         ids.uniq.first(100).to_h { |id| [id, user_name(id)] }
       end
 
       def user_name(id)
         @names[id] ||= lookup_user_name(@workspace, id) || id
+      rescue StandardError
+        @names[id] = id
       end
 
       def message(row)
         id = row['user'] || row['bot_id'] || row.dig('bot_profile', 'id')
         { name: author(row, id), userId: id, ts: row['ts'], text: @inline.replace(row['text'].to_s),
-          avatarData: avatar(id), reactions: Array(row['reactions']).map { |item| reaction(item) } }.compact
+          avatarData: (@media && id ? avatar(id) : nil),
+          reactions: Array(row['reactions']).map { |item| reaction(item) } }.compact
       end
 
       def author(row, id)
@@ -84,20 +113,21 @@ module Slk
       end
 
       def reaction(item)
-        { e: @inline.reaction(item['name']), n: item['count'], on: Array(item['users']).include?(self_id) }
+        active = !self_id.nil? && Array(item['users']).include?(self_id)
+        { e: @inline.reaction(item['name']), n: item['count'], on: active }
       end
 
       def self_id
-        @self_id ||= MetaCache.fetch(cache_store, workspace, 'self_user_id') do
+        return @self_id if defined?(@self_id)
+
+        @self_id = MetaCache.fetch(cache_store, workspace, 'self_user_id') do
           runner.client_api(workspace).auth_test['user_id']
         end
+      rescue StandardError
+        @self_id = nil
       end
 
-      def avatar(id)
-        return unless @media && id
-
-        @avatars.fetch(id) { @avatars[id] = fetch_avatar(id) }
-      end
+      def avatar(id) = @avatars.fetch(id) { @avatars[id] = fetch_avatar(id) }
 
       def fetch_avatar(id)
         cache = @avatar_cache ||= AvatarCache.new(api_client: runner.api_client)

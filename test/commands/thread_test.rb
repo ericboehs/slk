@@ -332,6 +332,51 @@ class ThreadCommandTest < Minitest::Test
     refute call_for('users.prefs.get')
   end
 
+  def test_no_media_requires_widget
+    assert_equal 1, build_command(['--no-media']).execute
+    assert_includes @err.string, '--no-media requires --widget'
+  end
+
+  def test_widget_mentions
+    ids = ['W123'] + (1..100).map { |i| "U#{i}" }
+    post = { 'ts' => '1234.0001', 'text' => ids.map { |id| "<@#{id}>" }.join(' ') }
+    @mock_client.stub('conversations.replies', { 'messages' => [post] })
+    @mock_client.stub('users.info', { 'ok' => true, 'user' => { 'name' => 'Ada' } })
+    users = widget(post['ts'], '--no-media').fetch('users')
+    assert_equal 100, users.size
+    assert_equal ids.first(100), users.keys
+    assert_equal 'Ada', users['W123']
+  end
+
+  def test_widget_auth_failure
+    check_inactive_reactions(->(_) { raise Slk::ApiError, 'unavailable' })
+  end
+
+  def test_widget_missing_self
+    check_inactive_reactions({})
+  end
+
+  def test_widget_other_user_reaction
+    check_inactive_reactions({ 'user_id' => 'U456' })
+  end
+
+  MEDIA = { 'users.prefs.get' => 'theme', 'team.info' => 'workspaceIcon',
+            'emoji.list' => 'emoji', 'users.info' => 'avatarData' }.freeze
+
+  def test_widget_media
+    check_media
+  end
+
+  MEDIA.each_key do |endpoint|
+    define_method("test_widget_failure_#{endpoint.tr('.', '_')}") do
+      check_media(endpoint, ->(_) { raise 'unavailable' })
+    end
+  end
+
+  def test_widget_missing_avatar
+    check_media('users.info', { 'ok' => false, 'error' => 'user_not_found' })
+  end
+
   def test_widget_refuses_subscription
     assert_equal 1, build_command(%w[subscribe https://test.slack.com/archives/C123/p1234000001000000 --widget]).execute
     assert_empty @mock_client.calls
@@ -346,6 +391,55 @@ class ThreadCommandTest < Minitest::Test
   end
 
   private
+
+  def check_inactive_reactions(auth)
+    item = { 'name' => '+1', 'count' => 1, 'users' => ['U123'] }
+    post = { 'ts' => '1234.0001', 'reactions' => [item, item.merge('name' => 'wave')] }
+    @mock_client.stub('conversations.replies', { 'messages' => [post] })
+    @mock_client.stub('auth.test', auth)
+    reactions = widget(post['ts'], '--no-media').dig('messages', 0, 'reactions')
+    assert_equal([false, false], reactions.map { |reaction| reaction.fetch('on') })
+    assert_equal(1, @mock_client.calls.count { |call| call[:method] == 'auth.test' })
+  end
+
+  def check_media(endpoint = nil, response = nil)
+    stub_media
+    @mock_client.stub(endpoint, response) if endpoint
+    Dir.mktmpdir do |dir|
+      paths = Struct.new(:cache_dir).new(dir)
+      FileUtils.mkdir_p(["#{dir}/images", "#{dir}/test"])
+      File.binwrite("#{dir}/images/team-T123.png", 'icon')
+      File.binwrite("#{dir}/test/original.gif", 'gif')
+      cache = Slk::Services::AvatarCache
+      icon = Slk::Services::WorkspaceIcon.new(api_client: nil, paths: paths)
+      avatar = cache.new(api_client: @mock_client, paths: paths)
+      avatar.define_singleton_method(:download) { |_| %w[avatar png] }
+      spec = Slk::Support::XdgPaths.stub(:new, paths) do
+        Slk::Services::WorkspaceIcon.stub(:new, icon) do
+          cache.stub(:new, avatar) { widget('1234.0001') }
+        end
+      end
+      assert_media(spec, endpoint)
+    end
+  end
+
+  def assert_media(spec, endpoint)
+    fields = spec.merge(spec.fetch('messages').first)
+    assert_equal MEDIA.values - [MEDIA[endpoint]], MEDIA.values & fields.keys
+    assert_equal '#4A154B', fields.dig('theme', 'bar') unless endpoint == 'users.prefs.get'
+    assert fields.dig('emoji', 'my_custom'), 'missing emoji' unless endpoint == 'emoji.list'
+    assert call_for(endpoint) if endpoint
+  end
+
+  def stub_media
+    post = { 'ts' => '1234.0001', 'user' => 'U12345678', 'text' => ':my_custom:' }
+    @mock_client.stub('conversations.replies', { 'messages' => [post] })
+    @mock_client.stub('team.info', { 'team' => { 'id' => 'T123' } })
+    @mock_client.stub('emoji.list', { 'emoji' => { 'my_custom' => 'alias:original' } })
+    prefs = { 'sidebar_theme_custom_values' => { 'column_bg' => '#4a154b' } }
+    @mock_client.stub('users.prefs.get', { 'prefs' => prefs })
+    @mock_client.stub('users.info', { 'user' => { 'profile' => { 'image_72' => 'https://example.com/avatar' } } })
+  end
 
   def widget(timestamp, *flags)
     command = build_command(['https://test.slack.com/archives/C123/p1234000001000000', '--widget', *flags])

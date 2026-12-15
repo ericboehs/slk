@@ -26,6 +26,8 @@ module Slk
       end
 
       def dispatch
+        return error('--no-media requires --widget') if @options[:no_media] && !@options[:widget]
+
         action = positional_args.first
         return error('--widget is read-only') if @options[:widget] && SUBSCRIPTION_ACTIONS.include?(action)
         return change_subscription(action, positional_args[1]) if SUBSCRIPTION_ACTIONS.include?(action)

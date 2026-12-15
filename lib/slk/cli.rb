@@ -210,7 +210,7 @@ module Slk
     end
 
     def verbose_mode?(args)
-      args.include?('-v') || args.include?('--verbose') || args.include?('--debug') ||
+      args.include?('-v') || args.include?('--verbose') ||
         args.include?('-vv') || args.include?('--very-verbose')
     end
 

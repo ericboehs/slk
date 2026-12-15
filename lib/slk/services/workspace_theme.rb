@@ -4,6 +4,7 @@ module Slk
   module Services
     # Cache only validated colors, never the rest of the user's preferences.
     class WorkspaceTheme
+      # Unknown named palettes are omitted so the renderer can use its own default.
       PALETTES = { 'aubergine' => '#4A154B', 'ocean' => '#303E4D' }.freeze
 
       def fetch(runner, workspace)

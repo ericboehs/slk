@@ -6,19 +6,41 @@ module Slk
   module Services
     # Bound the encoded payload rather than just the size of files on disk.
     class CustomEmojiData
-      MAX_ENTRY = 64 * 1024
+      MAX_ENTRY = 48 * 1024
       NAME = /\A#{EmojiInliner::NAME}\z/
       SIPS = '/usr/bin/sips'
 
+      # Use the same guarded downloads and atomic writes as workspace icons.
+      class ImageCache < AvatarCache
+        attr_reader :images_dir
+
+        def initialize(dir)
+          super(api_client: nil)
+          @images_dir = dir
+        end
+
+        def store(name, url)
+          return unless NAME.match?(name)
+
+          image = download(url)
+          write(name, *image) if image
+        end
+
+        private
+
+        def avatar_path(name, ext)
+          File.join(images_dir, "#{name}.#{ext}")
+        end
+      end
+
       def initialize(dir, workspace, api)
         @dir = File.join(dir, workspace)
-        @workspace = workspace
         @api = api
-        @downloader = EmojiDownloader.new(emoji_dir: dir)
+        @downloader = ImageCache.new(@dir)
       end
 
       def build(names)
-        remaining = 768 * 1024
+        remaining = 160 * 1024
         names.each_with_object({}) do |name, result|
           break result if result.size >= 40
 
@@ -80,8 +102,7 @@ module Slk
         ext = File.extname(URI.parse(url).path).delete_prefix('.')
         return unless ext.empty? || AvatarCache::MIME_BY_EXTENSION.key?(ext)
 
-        @downloader.download(@workspace, { name => url })
-        cached(name)
+        @downloader.store(name, url)
       end
 
       def read_image(path, mime)
