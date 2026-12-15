@@ -23,11 +23,36 @@ class WidgetMediaTest < Minitest::Test
     assert_nil theme.parse('ia_theme' => { 'primary' => { 'palette' => 'unknown' } })
   end
 
+  PNG = "\x89PNG\r\n\x1a\n".b.freeze
+
+  def test_cached_signatures
+    Dir.mktmpdir do |dir|
+      data = emoji_data(dir, {})
+      images = { 'png' => PNG, 'gif' => 'GIF87a', 'jpg' => "\xff\xd8\xff".b, 'webp' => "RIFF\n123WEBP" }
+      images.each do |ext, bytes|
+        path = File.join(dir, "acme/custom.#{ext}")
+        File.binwrite(path, bytes)
+        mime = ext == 'jpg' ? 'jpeg' : ext
+        assert_equal "data:image/#{mime};base64,#{[bytes].pack('m0')}", data.build(['custom'])['custom']
+        File.binwrite(path, ext == 'png' ? 'GIF89a' : PNG)
+        assert_empty data.build(['custom'])
+        File.delete(path)
+      end
+    end
+  end
+
+  def test_uppercase_extension
+    Dir.mktmpdir do |dir|
+      data = emoji_data(dir, {}, 'custom' => 'https://example.com/image.PNG') { |_| [PNG, 'png'] }
+      assert_equal ['custom'], data.build(['custom']).keys
+    end
+  end
+
   def test_alias_and_filters
     Dir.mktmpdir do |dir|
       files = { 'original.png' => 3, 'unused.gif' => 1, 'bad.svg' => 1, 'UP.png' => 1, 'big.gif' => 65_537 }
       data = emoji_data(dir, files, 'alias' => 'alias:original')
-      assert_equal({ 'alias' => 'data:image/png;base64,eHh4' }, data.build(%w[alias bad UP big]))
+      assert_equal({ 'alias' => 'data:image/png;base64,iVBORw0KGgo=' }, data.build(%w[alias bad UP big]))
     end
   end
 
@@ -45,9 +70,9 @@ class WidgetMediaTest < Minitest::Test
 
   def test_download_uses_response_type
     Dir.mktmpdir do |dir|
-      data = emoji_data(dir, {}, 'custom' => 'https://example.com/image') { |_| %w[gif gif] }
-      assert_equal 'data:image/gif;base64,Z2lm', data.build(['custom'])['custom']
-      assert_equal 'gif', File.binread(File.join(dir, 'acme/custom.gif'))
+      data = emoji_data(dir, {}, 'custom' => 'https://example.com/image') { |_| %w[GIF89a gif] }
+      assert_equal 'data:image/gif;base64,R0lGODlh', data.build(['custom'])['custom']
+      assert_equal 'GIF89a', File.binread(File.join(dir, 'acme/custom.gif'))
     end
   end
 
@@ -60,13 +85,13 @@ class WidgetMediaTest < Minitest::Test
         assert_equal ['/usr/bin/sips', '-Z', '64'], [tool, flag, size]
         refute_equal path, copy
         assert File.binread(path) == File.binread(copy)
-        File.binwrite(copy, 'xxx')
+        File.binwrite(copy, PNG)
       end
       data.define_singleton_method(:system) { |*args, **opts| resize.call(*args, **opts) }
       File.stub(:executable?, true) do
-        assert data.build(['large'])['large'] == 'data:image/png;base64,eHh4'
+        assert_equal 'data:image/png;base64,iVBORw0KGgo=', data.build(['large'])['large']
       end
-      assert File.binread(path) == 'x' * 20_000
+      assert_equal PNG.ljust(20_000, 'x'), File.binread(path)
       assert_equal time, File.mtime(path)
     end
   end
@@ -107,6 +132,32 @@ class WidgetMediaTest < Minitest::Test
     end
   end
 
+  def test_invalid_domain_omits_url
+    workspace = Struct.new(:name).new('acme')
+    widget = Slk::Services::ThreadWidget.new(
+      runner: nil, workspace: workspace, channel: 'C123', domain: 'bad/domain', media: false
+    )
+    widget.define_singleton_method(:resolve_conversation_label) { |*| '#general' }
+    widget.define_singleton_method(:cache_store) { nil }
+    Slk::Services::MetaCache.stub(:read, 'bad/domain') do
+      spec = widget.document('1') { [{ 'ts' => '1', 'username' => 'Ada' }] }
+      refute spec.key?(:url)
+    end
+  end
+
+  def test_oversized_text_warns_once
+    widget = Slk::Services::ThreadWidget.new(runner: nil, workspace: nil, channel: nil, domain: nil, media: false)
+    widget.define_singleton_method(:header) { |_| {} }
+    text = 'x' * (240 * 1024)
+    out, err = capture_io do
+      spec = widget.document('1') { [{ 'ts' => '1', 'username' => 'Ada', 'text' => text }] }
+      assert_equal text, spec.dig(:messages, 0, :text)
+    end
+    assert_empty out
+    assert_equal 1, err.lines.size
+    assert_match(/warning.*240 KB/i, err)
+  end
+
   def test_spec_budget
     widget = Slk::Services::ThreadWidget.new(runner: nil, workspace: nil, channel: nil, domain: nil)
     widget.define_singleton_method(:header) { |_| {} }
@@ -143,7 +194,10 @@ class WidgetMediaTest < Minitest::Test
 
   def emoji_data(dir, files, aliases = {}, &download)
     FileUtils.mkdir_p(File.join(dir, 'acme'))
-    files.each { |file, size| File.binwrite(File.join(dir, 'acme', file), 'x' * size) }
+    files.each do |file, size|
+      header = file.end_with?('.png') ? PNG : 'GIF89a'
+      File.binwrite(File.join(dir, 'acme', file), header.ljust(size, 'x'))
+    end
     map = files.to_h { |file, _| [File.basename(file, '.*'), "https://example.com/#{file}"] }
     api = Struct.new(:custom_emoji).new(map.merge(aliases))
     data = Slk::Services::CustomEmojiData.new(dir, 'acme', api)

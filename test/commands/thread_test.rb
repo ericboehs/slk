@@ -409,7 +409,7 @@ class ThreadCommandTest < Minitest::Test
       paths = Struct.new(:cache_dir).new(dir)
       FileUtils.mkdir_p(["#{dir}/images", "#{dir}/test"])
       File.binwrite("#{dir}/images/team-T123.png", 'icon')
-      File.binwrite("#{dir}/test/original.gif", 'gif')
+      File.binwrite("#{dir}/test/original.gif", 'GIF89a')
       cache = Slk::Services::AvatarCache
       icon = Slk::Services::WorkspaceIcon.new(api_client: nil, paths: paths)
       avatar = cache.new(api_client: @mock_client, paths: paths)

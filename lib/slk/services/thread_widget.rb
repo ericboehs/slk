@@ -12,6 +12,14 @@ module Slk
         return spec if JSON.pretty_generate(spec).bytesize <= MAX_BYTES
 
         spec.delete(:emoji)
+        if trim_avatars(spec).positive?
+          spec.delete(:workspaceIcon)
+          warn 'Warning: thread widget exceeds 240 KB without media.' if JSON.pretty_generate(spec).bytesize > MAX_BYTES
+        end
+        spec
+      end
+
+      def trim_avatars(spec)
         excess = JSON.pretty_generate(spec).bytesize - MAX_BYTES
         spec[:messages].each do |row|
           break unless excess.positive?
@@ -20,8 +28,7 @@ module Slk
           # Each avatar occupies one indented line in output_json.
           excess -= "      \"avatarData\": #{avatar.to_json},\n".bytesize if avatar
         end
-        spec.delete(:workspaceIcon) if excess.positive?
-        spec
+        excess
       end
     end
 

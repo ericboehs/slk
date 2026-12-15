@@ -9,6 +9,12 @@ module Slk
       MAX_ENTRY = 48 * 1024
       NAME = /\A#{EmojiInliner::NAME}\z/
       SIPS = '/usr/bin/sips'
+      SIGNATURES = {
+        'image/png' => /\A\x89PNG\r\n\x1a\n/n,
+        'image/jpeg' => /\A\xff\xd8\xff/n,
+        'image/gif' => /\AGIF8[79]a/n,
+        'image/webp' => /\ARIFF.{4}WEBP/mn
+      }.freeze
 
       # Use the same guarded downloads and atomic writes as workspace icons.
       class ImageCache < AvatarCache
@@ -99,13 +105,21 @@ module Slk
       def download(name, url)
         return unless url.start_with?('https://')
 
-        ext = File.extname(URI.parse(url).path).delete_prefix('.')
+        ext = File.extname(URI.parse(url).path).delete_prefix('.').downcase
         return unless ext.empty? || AvatarCache::MIME_BY_EXTENSION.key?(ext)
 
         @downloader.store(name, url)
       end
 
       def read_image(path, mime)
+        signature = SIGNATURES.fetch(mime)
+        return unless signature.match?(File.binread(path, 12))
+
+        bytes = image_bytes(path, mime)
+        bytes if signature.match?(bytes)
+      end
+
+      def image_bytes(path, mime)
         if File.size(path) > 16_384 && %w[image/png image/jpeg].include?(mime) && File.executable?(SIPS)
           return resized(path)
         end

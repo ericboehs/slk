@@ -7,6 +7,10 @@ class CLITest < Minitest::Test
     @output = MockOutput.new
   end
 
+  def test_debug_does_not_enable_global_verbose
+    refute Slk::CLI.new([], output: @output).send(:verbose_mode?, ['--debug'])
+  end
+
   def test_version_flag
     cli = Slk::CLI.new(['--version'], output: @output)
     result = cli.run
