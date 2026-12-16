@@ -408,12 +408,12 @@ class ThreadCommandTest < Minitest::Test
     Dir.mktmpdir do |dir|
       paths = Struct.new(:cache_dir).new(dir)
       FileUtils.mkdir_p(["#{dir}/images", "#{dir}/test"])
-      File.binwrite("#{dir}/images/team-T123.png", 'icon')
+      File.binwrite("#{dir}/images/team-T123.gif", 'GIF89a')
       File.binwrite("#{dir}/test/original.gif", 'GIF89a')
       cache = Slk::Services::AvatarCache
       icon = Slk::Services::WorkspaceIcon.new(api_client: nil, paths: paths)
       avatar = cache.new(api_client: @mock_client, paths: paths)
-      avatar.define_singleton_method(:download) { |_| %w[avatar png] }
+      avatar.define_singleton_method(:download) { |_| %w[GIF89a gif] }
       spec = Slk::Support::XdgPaths.stub(:new, paths) do
         Slk::Services::WorkspaceIcon.stub(:new, icon) do
           cache.stub(:new, avatar) { widget('1234.0001') }

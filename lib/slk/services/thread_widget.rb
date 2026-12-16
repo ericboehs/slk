@@ -12,10 +12,8 @@ module Slk
         return spec if JSON.pretty_generate(spec).bytesize <= MAX_BYTES
 
         spec.delete(:emoji)
-        if trim_avatars(spec).positive?
-          spec.delete(:workspaceIcon)
-          warn 'Warning: thread widget exceeds 240 KB without media.' if JSON.pretty_generate(spec).bytesize > MAX_BYTES
-        end
+        spec.delete(:workspaceIcon) if trim_avatars(spec).positive?
+        warn 'Warning: thread widget still exceeds 240 KB.' if JSON.pretty_generate(spec).bytesize > MAX_BYTES
         spec
       end
 

@@ -76,23 +76,63 @@ class WidgetMediaTest < Minitest::Test
     end
   end
 
-  def test_resize_uses_copy
+  def test_downloads_are_never_resized
     Dir.mktmpdir do |dir|
-      data = emoji_data(dir, { 'large.png' => 20_000 })
-      path = File.join(dir, 'acme/large.png')
-      time = File.mtime(path)
-      resize = lambda do |tool, flag, size, copy, **|
-        assert_equal ['/usr/bin/sips', '-Z', '64'], [tool, flag, size]
-        refute_equal path, copy
-        assert File.binread(path) == File.binread(copy)
-        File.binwrite(copy, PNG)
+      urls = %w[medium huge].to_h { |name| [name, "https://example.com/#{name}.png"] }
+      data = emoji_data(dir, {}, urls) { |url| [PNG.ljust(url.include?('huge') ? 50_000 : 20_000), 'png'] }
+      data.define_singleton_method(:system) { |*| raise Minitest::Assertion, 'unexpected conversion' }
+      File.stub(:executable?, true) { assert_equal ['medium'], data.build(urls.keys).keys }
+      refute_path_exists File.join(dir, 'acme/huge.png')
+    end
+  end
+
+  def test_failed_downloads_count_toward_limit
+    Dir.mktmpdir do |dir|
+      calls = []
+      urls = (1..70).to_h { |i| [i.to_s, "https://example.com/#{i}.png"] }
+      data = emoji_data(dir, {}, urls) do |url|
+        calls << url
+        nil
       end
-      data.define_singleton_method(:system) { |*args, **opts| resize.call(*args, **opts) }
-      File.stub(:executable?, true) do
-        assert_equal 'data:image/png;base64,iVBORw0KGgo=', data.build(['large'])['large']
+      assert_empty data.build(urls.keys)
+      assert_equal urls.values.first(60), calls
+    end
+  end
+
+  def test_deadline_interrupts_download_and_preserves_results
+    Dir.mktmpdir do |dir|
+      data = emoji_data(dir, { 'one.png' => 8 }, 'two' => 'https://example.com/two.png') do |_|
+        sleep 0.5
+        [PNG, 'png']
       end
-      assert_equal PNG.ljust(20_000, 'x'), File.binread(path)
-      assert_equal time, File.mtime(path)
+      timeout = Timeout.method(:timeout)
+      shorter = ->(seconds, &block) { timeout.call(seconds / 100.0, &block) }
+      Timeout.stub(:timeout, shorter) { assert_equal ['one'], data.build(%w[one two]).keys }
+    end
+  end
+
+  def test_preserves_existing_emoji_directory_mode
+    Dir.mktmpdir do |dir|
+      data = emoji_data(dir, {}, 'custom' => 'https://example.com/custom.png') { |_| [PNG, 'png'] }
+      path = File.join(dir, 'acme')
+      File.chmod(0o750, path)
+      assert_equal ['custom'], data.build(['custom']).keys
+      assert_equal 0o750, File.stat(path).mode & 0o777
+    end
+  end
+
+  def test_http_emoji_never_reaches_downloader
+    Dir.mktmpdir do |dir|
+      data = emoji_data(dir, {}, 'custom' => 'http://example.com/custom.png') { |_| [PNG, 'png'] }
+      assert_empty data.build(['custom'])
+    end
+  end
+
+  def test_symlink_is_not_a_cached_emoji
+    Dir.mktmpdir do |dir|
+      data = emoji_data(dir, { 'target.png' => 8, 'fallback.gif' => 6 }, 'custom' => 'alias:fallback')
+      File.symlink('target.png', File.join(dir, 'acme/custom.png'))
+      assert_equal 'data:image/gif;base64,R0lGODlh', data.build(['custom'])['custom']
     end
   end
 
@@ -121,12 +161,12 @@ class WidgetMediaTest < Minitest::Test
       calls = 0
       icon.define_singleton_method(:download) do |_|
         calls += 1
-        %w[xxx png]
+        [PNG, 'png']
       end
       team = { 'id' => 'T123', 'icon' => { 'image_68' => 'https://example.com/icon.png' } }
       now = Time.now
       [0, 6, 8].each do |days|
-        Time.stub(:now, now + (days * 86_400)) { assert_equal 'data:image/png;base64,eHh4', icon.build(team) }
+        Time.stub(:now, now + (days * 86_400)) { assert_equal 'data:image/png;base64,iVBORw0KGgo=', icon.build(team) }
         assert_equal days < 7 ? 1 : 2, calls
       end
     end
@@ -158,6 +198,16 @@ class WidgetMediaTest < Minitest::Test
     assert_match(/warning.*240 KB/i, err)
   end
 
+  def test_warns_when_avatar_estimate_understates_final_size
+    widget = Slk::Services::ThreadWidget.new(runner: nil, workspace: nil, channel: nil, domain: nil, media: false)
+    widget.define_singleton_method(:header) { |_| {} }
+    widget.define_singleton_method(:trim_avatars) { |_| 0 }
+    _, err = capture_io do
+      widget.document('1') { [{ 'ts' => '1', 'username' => 'Ada', 'text' => 'x' * 250_000 }] }
+    end
+    assert_match(/warning.*240 KB/i, err)
+  end
+
   def test_spec_budget
     widget = Slk::Services::ThreadWidget.new(runner: nil, workspace: nil, channel: nil, domain: nil)
     widget.define_singleton_method(:header) { |_| {} }
@@ -183,9 +233,11 @@ class WidgetMediaTest < Minitest::Test
       File.binwrite(path, 'xxx')
       team = { 'id' => 'T123', 'icon' => { 'image_68' => 'https://example.com/icon.png' } }
       icon.define_singleton_method(:download) { |_| nil }
-      assert_equal 'data:image/png;base64,eHh4', icon.build(team)
+      assert_nil icon.build(team)
+      File.binwrite(path, PNG)
+      assert_equal 'data:image/png;base64,iVBORw0KGgo=', icon.build(team)
       assert_nil icon.build(team.merge('icon' => team['icon'].merge('image_default' => true)))
-      File.binwrite(path, 'x' * 65_537)
+      File.binwrite(path, PNG.ljust(65_537))
       assert_nil icon.build(team)
     end
   end

@@ -1,20 +1,15 @@
 # frozen_string_literal: true
 
-require 'tempfile'
+require 'timeout'
 
 module Slk
   module Services
     # Bound the encoded payload rather than just the size of files on disk.
     class CustomEmojiData
       MAX_ENTRY = 48 * 1024
+      MAX_DOWNLOADS = 60
+      BUILD_TIMEOUT = 10
       NAME = /\A#{EmojiInliner::NAME}\z/
-      SIPS = '/usr/bin/sips'
-      SIGNATURES = {
-        'image/png' => /\A\x89PNG\r\n\x1a\n/n,
-        'image/jpeg' => /\A\xff\xd8\xff/n,
-        'image/gif' => /\AGIF8[79]a/n,
-        'image/webp' => /\ARIFF.{4}WEBP/mn
-      }.freeze
 
       # Use the same guarded downloads and atomic writes as workspace icons.
       class ImageCache < AvatarCache
@@ -29,10 +24,16 @@ module Slk
           return unless NAME.match?(name)
 
           image = download(url)
-          write(name, *image) if image
+          write(name, *image) if image && image.first.bytesize <= MAX_ENTRY
         end
 
         private
+
+        def prepare_images_dir
+          return safe_images_dir?(images_dir) if File.directory?(images_dir)
+
+          super
+        end
 
         def avatar_path(name, ext)
           File.join(images_dir, "#{name}.#{ext}")
@@ -46,30 +47,32 @@ module Slk
       end
 
       def build(names)
+        @attempts = 0
+        result = {}
+        Timeout.timeout(BUILD_TIMEOUT) { collect_images(names, result) }
+        result
+      rescue Timeout::Error
+        result
+      end
+
+      private
+
+      def collect_images(names, result)
         remaining = 160 * 1024
-        names.each_with_object({}) do |name, result|
-          break result if result.size >= 40
+        names.each do |name|
+          break if result.size >= 40
 
           uri = image(name)
           next unless uri && uri.bytesize <= MAX_ENTRY
-          break result if uri.bytesize > remaining
+          break if uri.bytesize > remaining
 
           remaining -= uri.bytesize
           result[name] = uri
         end
       end
 
-      private
-
       def image(name)
-        return unless NAME.match?(name)
-
-        path = resolve(name)
-        return unless path
-
-        mime = AvatarCache::MIME_BY_EXTENSION.fetch(File.extname(path).delete_prefix('.').downcase)
-        bytes = read_image(path, mime)
-        "data:#{mime};base64,#{[bytes].pack('m0')}" if bytes
+        @downloader.data_uri(resolve(name), max_bytes: MAX_ENTRY)
       rescue StandardError
         nil
       end
@@ -103,36 +106,13 @@ module Slk
       end
 
       def download(name, url)
-        return unless url.start_with?('https://')
+        return unless url.start_with?('https://') && @attempts < MAX_DOWNLOADS
 
         ext = File.extname(URI.parse(url).path).delete_prefix('.').downcase
         return unless ext.empty? || AvatarCache::MIME_BY_EXTENSION.key?(ext)
 
+        @attempts += 1
         @downloader.store(name, url)
-      end
-
-      def read_image(path, mime)
-        signature = SIGNATURES.fetch(mime)
-        return unless signature.match?(File.binread(path, 12))
-
-        bytes = image_bytes(path, mime)
-        bytes if signature.match?(bytes)
-      end
-
-      def image_bytes(path, mime)
-        if File.size(path) > 16_384 && %w[image/png image/jpeg].include?(mime) && File.executable?(SIPS)
-          return resized(path)
-        end
-
-        File.binread(path) if File.size(path) <= MAX_ENTRY
-      end
-
-      def resized(path)
-        Tempfile.create(['emoji', File.extname(path)]) do |file|
-          FileUtils.cp(path, file.path)
-          system(SIPS, '-Z', '64', file.path, out: File::NULL, err: File::NULL)
-          File.binread(file.path) if File.size(file.path) <= MAX_ENTRY
-        end
       end
     end
   end

@@ -28,6 +28,13 @@ module Slk
         'webp' => 'image/webp', 'gif' => 'image/gif'
       }.freeze
 
+      SIGNATURES = {
+        'image/png' => /\A\x89PNG\r\n\x1a\n/n,
+        'image/jpeg' => /\A\xff\xd8\xff/n,
+        'image/gif' => /\AGIF8[79]a/n,
+        'image/webp' => /\ARIFF.{4}WEBP/mn
+      }.freeze
+
       MAX_REDIRECTS = 3
       MAX_BYTES = 256 * 1024
       TIMEOUT = 10
@@ -38,11 +45,14 @@ module Slk
       # anywhere.
       BLOCKED_RANGES = %w[
         0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16
-        172.16.0.0/12 192.0.0.0/24 192.0.2.0/24 192.168.0.0/16
+        172.16.0.0/12 192.0.0.0/24 192.0.2.0/24 192.88.99.0/24 192.168.0.0/16
         198.18.0.0/15 198.51.100.0/24 203.0.113.0/24
         224.0.0.0/4 240.0.0.0/4
-        ::/128 ::1/128 64:ff9b::/96 100::/64 fc00::/7 fe80::/10 ff00::/8
+        ::/96 64:ff9b::/96 64:ff9b:1::/48 100::/64 2001::/32
+        fc00::/7 fe80::/10 fec0::/10 ff00::/8
       ].map { |range| IPAddr.new(range) }.freeze
+
+      SIX_TO_FOUR = IPAddr.new('2002::/16')
 
       NETWORK_ERRORS = [
         SocketError,
@@ -103,13 +113,16 @@ module Slk
 
       # A cached avatar as a data: URI, which is what an HTML canvas widget
       # needs and what a terminal cannot load from a path it does not share.
-      def data_uri(path)
+      def data_uri(path, max_bytes: MAX_BYTES)
         return nil unless path && regular_file?(path)
 
         mime = mime_type(path)
         return nil unless mime
 
-        "data:#{mime};base64,#{[File.binread(path)].pack('m0')}"
+        bytes = File.binread(path, max_bytes + 1).to_s
+        return unless bytes.bytesize <= max_bytes && SIGNATURES.fetch(mime).match?(bytes)
+
+        "data:#{mime};base64,#{[bytes].pack('m0')}"
       rescue SystemCallError, IOError
         nil
       end
@@ -184,9 +197,9 @@ module Slk
         return nil if value.to_s.empty?
 
         uri = URI.parse(value.to_s)
-        return uri if uri.is_a?(URI::HTTPS) && uri.host
+        return uri if uri.is_a?(URI::HTTPS) && uri.host && uri.port == 443
 
-        debug("Refusing non-HTTPS avatar URL: #{value}")
+        debug("Refusing unsafe avatar URL: #{value}")
         nil
       rescue URI::InvalidURIError
         nil
@@ -270,7 +283,9 @@ module Slk
 
       def public_address?(address)
         ip = IPAddr.new(address)
-        ip = IPAddr.new(ip.native.to_s) if ip.ipv4_mapped?
+        ip = ip.native if ip.ipv4_mapped?
+        # A 6to4 address carries its IPv4 gateway immediately after the prefix.
+        ip = IPAddr.new((ip.to_i >> 80) & 0xffffffff, Socket::AF_INET) if SIX_TO_FOUR.include?(ip)
         BLOCKED_RANGES.none? { |range| range.family == ip.family && range.include?(ip) }
       rescue IPAddr::Error
         false

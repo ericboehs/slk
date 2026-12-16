@@ -41,20 +41,22 @@ class AvatarCommandTest < Minitest::Test
     end
   end
 
+  PNG = "\x89PNG\r\n\x1a\n".b.freeze
+
   def test_data_uri_replaces_the_path
     with_temp_config do
       stub_avatar_profiles
-      stub_http(http_success('PNG_DATA'))
+      stub_http(http_success(PNG))
 
       assert_equal 0, run_command([USER_ID, '--data-uri'])
-      assert_equal "data:image/png;base64,#{['PNG_DATA'].pack('m0')}\n", @io.string
+      assert_equal "data:image/png;base64,#{[PNG].pack('m0')}\n", @io.string
     end
   end
 
   def test_data_uri_for_several_users_keeps_the_id_prefix
     with_temp_config do
       stub_avatar_profiles
-      stub_http(http_success('DATA'))
+      stub_http(http_success(PNG))
 
       assert_equal 0, run_command([USER_ID, OTHER_ID, '--data-uri'])
       lines = @io.string.lines.map(&:chomp)
@@ -88,12 +90,12 @@ class AvatarCommandTest < Minitest::Test
   def test_json_includes_the_data_uri_only_when_asked
     with_temp_config do
       stub_avatar_profiles
-      stub_http(http_success('PNG_DATA'))
+      stub_http(http_success(PNG))
 
       assert_equal 0, run_command([USER_ID, '--json', '--data-uri'])
       json = JSON.parse(@io.string)
 
-      assert_equal "data:image/png;base64,#{['PNG_DATA'].pack('m0')}", json['data_uri']
+      assert_equal "data:image/png;base64,#{[PNG].pack('m0')}", json['data_uri']
     end
   end
 

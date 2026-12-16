@@ -283,6 +283,20 @@ class AvatarCacheTest < Minitest::Test
     end
   end
 
+  def test_rejects_special_ranges_and_checks_embedded_gateways
+    cache = build_cache
+    %w[::7f00:1 2001::1 64:ff9b:1::1 fec0::1 192.88.99.1 2002:7f00:1::1 ::ffff:127.0.0.1].each do |ip|
+      refute cache.send(:public_address?, ip), ip
+    end
+    assert cache.send(:public_address?, '2002:808:808::1')
+  end
+
+  def test_only_accepts_standard_https_port
+    cache = build_cache
+    assert cache.send(:https_uri, 'https://example.com:443/image')
+    assert_nil cache.send(:https_uri, 'https://example.com:8443/image')
+  end
+
   def test_pins_the_socket_to_the_address_it_validated
     with_temp_config do
       stub_avatar_profile
@@ -471,9 +485,11 @@ class AvatarCacheTest < Minitest::Test
 
   def test_data_uri_encodes_the_cached_file
     with_temp_config do |dir|
-      path = write_avatar(dir, "#{USER_ID}.png", 'PNG_DATA')
-
-      assert_equal "data:image/png;base64,#{['PNG_DATA'].pack('m0')}", build_cache.data_uri(path)
+      png = "\x89PNG\r\n\x1a\n".b
+      path = write_avatar(dir, "#{USER_ID}.png", png)
+      assert_equal "data:image/png;base64,#{[png].pack('m0')}", build_cache.data_uri(path)
+      File.binwrite(path, 'GIF89a')
+      assert_nil build_cache.data_uri(path)
     end
   end
 
