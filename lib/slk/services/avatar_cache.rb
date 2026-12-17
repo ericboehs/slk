@@ -246,7 +246,7 @@ module Slk
         return nil unless ext
 
         bytes = read_body(response)
-        return nil if bytes.nil? || bytes.empty?
+        return nil unless SIGNATURES.fetch(MIME_BY_EXTENSION.fetch(ext)).match?(bytes)
 
         { image: [bytes, ext] }
       end
@@ -309,14 +309,23 @@ module Slk
       # random and the open is exclusive with O_NOFOLLOW, so a planted file or
       # symlink cannot redirect the write.
       def write_temp_file(path, bytes)
-        temp = temp_path(path)
-        File.open(temp, temp_file_flags, 0o600, binmode: true) { |file| file.write(bytes) }
-        File.rename(temp, path)
+        publish_temp_file(temp_path(path), path, bytes)
         true
       rescue SystemCallError, IOError, EncodingError => e
         debug("Failed to cache avatar: #{e.message}")
-        FileUtils.rm_f(temp) if temp
         false
+      end
+
+      def publish_temp_file(temp, path, bytes)
+        created = false
+        File.open(temp, temp_file_flags, 0o600, binmode: true) do |file|
+          created = true
+          file.write(bytes)
+        end
+        File.rename(temp, path)
+        created = false
+      ensure
+        FileUtils.rm_f(temp) if created
       end
 
       def temp_file_flags

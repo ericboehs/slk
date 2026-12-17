@@ -6,6 +6,8 @@ class AvatarCacheTest < Minitest::Test
   USER_ID = 'U0123ABCDEF'
   PUBLIC_IP = '93.184.216.34'
 
+  PNG = "\x89PNG\r\n\x1a\n".b.freeze
+
   def setup
     @mock_client = MockApiClient.new
   end
@@ -14,11 +16,11 @@ class AvatarCacheTest < Minitest::Test
     with_temp_config do |dir|
       stub_avatar_profile
       captured = []
-      with_stub_http(http_success('PNG_DATA'), capture: captured) do
+      with_stub_http(http_success(PNG), capture: captured) do
         path = build_cache.fetch(workspace, USER_ID)
 
         assert_equal File.join(images_dir(dir), "avatar-#{USER_ID}.png"), path
-        assert_equal 'PNG_DATA', File.binread(path)
+        assert_equal PNG, File.binread(path)
         assert_equal ['/avatar-72.png'], captured
       end
     end
@@ -39,7 +41,7 @@ class AvatarCacheTest < Minitest::Test
     with_temp_config do |dir|
       stub_profile_avatars('image_72' => '', 'image_48' => '', 'image_192' => 'https://avatars.example.com/large.png')
       captured = []
-      with_stub_http(http_success('LARGE'), capture: captured) do
+      with_stub_http(http_success(PNG), capture: captured) do
         build_cache.fetch(workspace, USER_ID)
 
         assert_equal ['/large.png'], captured
@@ -52,7 +54,7 @@ class AvatarCacheTest < Minitest::Test
     with_temp_config do
       stub_avatar_profile
       captured = []
-      with_stub_http(http_success('DATA'), capture: captured) do
+      with_stub_http(http_success(PNG), capture: captured) do
         build_cache.fetch(workspace, USER_ID)
       end
 
@@ -64,11 +66,11 @@ class AvatarCacheTest < Minitest::Test
     with_temp_config do |dir|
       write_avatar(dir, "#{USER_ID}.jpg", 'OLD')
       stub_avatar_profile
-      with_stub_http(http_success('NEW', content_type: 'image/png')) do
+      with_stub_http(http_success(PNG)) do
         path = build_cache.fetch(workspace, USER_ID, refresh: true)
 
         assert path.end_with?('.png')
-        assert_equal 'NEW', File.binread(path)
+        assert_equal PNG, File.binread(path)
       end
       refute File.exist?(File.join(images_dir(dir), "avatar-#{USER_ID}.jpg")), 'stale jpg should be removed'
     end
@@ -156,13 +158,13 @@ class AvatarCacheTest < Minitest::Test
   def test_follows_https_redirects
     with_temp_config do |dir|
       stub_avatar_profile
-      sequence = [http_redirect('https://cdn.example.com/final.png'), http_success('FINAL')]
+      sequence = [http_redirect('https://cdn.example.com/final.png'), http_success(PNG)]
 
       with_stub_http_sequence(sequence) do
         path = build_cache.fetch(workspace, USER_ID)
 
         assert_equal File.join(images_dir(dir), "avatar-#{USER_ID}.png"), path
-        assert_equal 'FINAL', File.binread(path)
+        assert_equal PNG, File.binread(path)
       end
     end
   end
@@ -302,7 +304,7 @@ class AvatarCacheTest < Minitest::Test
       stub_avatar_profile
       clients = []
 
-      with_stub_http(http_success('DATA'), clients: clients) do
+      with_stub_http(http_success(PNG), clients: clients) do
         build_cache.fetch(workspace, USER_ID)
       end
 
@@ -351,12 +353,31 @@ class AvatarCacheTest < Minitest::Test
     end
   end
 
+  def test_interrupted_rename_removes_temp_file
+    Dir.mktmpdir do |dir|
+      File.stub(:rename, ->(*) { raise 'interrupted' }) do
+        assert_raises(RuntimeError) { build_cache.send(:write_temp_file, File.join(dir, 'image.png'), 'data') }
+      end
+      assert_empty Dir.children(dir)
+    end
+  end
+
+  def test_mismatched_signature_is_not_cached
+    with_temp_config do |dir|
+      stub_avatar_profile
+      with_stub_http(http_success('GIF89a', content_type: 'image/png')) do
+        assert_nil build_cache.fetch(workspace, USER_ID)
+      end
+      refute_path_exists File.join(images_dir(dir), "avatar-#{USER_ID}.png")
+    end
+  end
+
   def test_returns_nil_when_the_file_cannot_be_written
     with_temp_config do |dir|
       stub_avatar_profile
 
       File.stub(:open, ->(*_args) { raise Errno::EACCES, 'denied' }) do
-        with_stub_http(http_success('DATA')) do
+        with_stub_http(http_success(PNG)) do
           assert_nil build_cache.fetch(workspace, USER_ID)
         end
       end
@@ -370,7 +391,7 @@ class AvatarCacheTest < Minitest::Test
       File.write(images_dir(dir), 'not a directory')
       stub_avatar_profile
 
-      with_stub_http(http_success('DATA')) do
+      with_stub_http(http_success(PNG)) do
         assert_nil build_cache.fetch(workspace, USER_ID)
       end
     end
@@ -382,7 +403,7 @@ class AvatarCacheTest < Minitest::Test
       stub_avatar_profile
 
       FileUtils.stub(:rm_f, ->(*_args) { raise Errno::EACCES, 'denied' }) do
-        with_stub_http(http_success('NEW')) do
+        with_stub_http(http_success(PNG)) do
           assert build_cache.fetch(workspace, USER_ID, refresh: true).end_with?('.png')
         end
       end
@@ -398,7 +419,7 @@ class AvatarCacheTest < Minitest::Test
       File.symlink(elsewhere, images_dir(dir))
       stub_avatar_profile
 
-      with_stub_http(http_success('DATA')) do
+      with_stub_http(http_success(PNG)) do
         assert_nil build_cache.fetch(workspace, USER_ID)
       end
       assert_empty Dir.children(elsewhere), 'nothing should be written through the symlink'
@@ -423,7 +444,7 @@ class AvatarCacheTest < Minitest::Test
 
     with_temp_config do |dir|
       stub_avatar_profile
-      with_stub_http(http_success('DATA')) do
+      with_stub_http(http_success(PNG)) do
         path = build_cache.fetch(workspace, USER_ID)
 
         assert_equal 0o600, File.stat(path).mode & 0o777
@@ -533,7 +554,7 @@ class AvatarCacheTest < Minitest::Test
         api_client: @mock_client, on_debug: ->(message) { messages << message }
       )
 
-      with_stub_http(http_success('DATA')) do
+      with_stub_http(http_success(PNG)) do
         cache.fetch(workspace, USER_ID)
       end
 

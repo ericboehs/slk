@@ -19,19 +19,19 @@ class AvatarCommandTest < Minitest::Test
   def test_prints_the_path_for_one_user
     with_temp_config do |dir|
       stub_avatar_profiles
-      stub_http(http_success('PNG_DATA'))
+      stub_http(http_success(PNG))
 
       assert_equal 0, run_command([USER_ID])
       path = File.join(images_dir(dir), "avatar-#{USER_ID}.png")
       assert_equal "#{path}\n", @io.string
-      assert_equal 'PNG_DATA', File.binread(path)
+      assert_equal PNG, File.binread(path)
     end
   end
 
   def test_prints_id_and_path_for_several_users
     with_temp_config do |dir|
       stub_avatar_profiles
-      stub_http(http_success('DATA'))
+      stub_http(http_success(PNG))
 
       assert_equal 0, run_command([USER_ID, OTHER_ID])
       lines = @io.string.lines.map(&:chomp)
@@ -70,7 +70,7 @@ class AvatarCommandTest < Minitest::Test
   def test_json_reports_the_path_and_whether_it_was_cached
     with_temp_config do |dir|
       stub_avatar_profiles
-      stub_http(http_success('PNG_DATA'))
+      stub_http(http_success(PNG))
 
       assert_equal 0, run_command([USER_ID, '--json'])
       first = JSON.parse(@io.string)
@@ -102,7 +102,7 @@ class AvatarCommandTest < Minitest::Test
   def test_json_with_several_users_returns_an_array
     with_temp_config do
       stub_avatar_profiles
-      stub_http(http_success('DATA'))
+      stub_http(http_success(PNG))
 
       assert_equal 0, run_command([USER_ID, OTHER_ID, '--json'])
       parsed = JSON.parse(@io.string)
@@ -116,7 +116,7 @@ class AvatarCommandTest < Minitest::Test
   def test_refresh_downloads_again
     with_temp_config do |dir|
       stub_avatar_profiles
-      stub_http(http_success('NEW'))
+      stub_http(http_success(PNG))
       path = write_avatar(dir, "#{USER_ID}.png", 'OLD')
 
       assert_equal 0, run_command([USER_ID])
@@ -124,14 +124,14 @@ class AvatarCommandTest < Minitest::Test
 
       reset_output
       assert_equal 0, run_command([USER_ID, '--refresh'])
-      assert_equal 'NEW', File.binread(path)
+      assert_equal PNG, File.binread(path)
     end
   end
 
   def test_refresh_reports_the_avatar_as_not_cached
     with_temp_config do |dir|
       stub_avatar_profiles
-      stub_http(http_success('NEW'))
+      stub_http(http_success(PNG))
       write_avatar(dir, "#{USER_ID}.png", 'OLD')
 
       assert_equal 0, run_command([USER_ID, '--refresh', '--json'])
@@ -157,7 +157,7 @@ class AvatarCommandTest < Minitest::Test
     with_temp_config do
       @cache_store.set_user('test', USER_ID, 'alex', persist: false)
       stub_avatar_profiles
-      stub_http(http_success('DATA'))
+      stub_http(http_success(PNG))
 
       assert_equal 0, run_command(['@alex'])
       assert @io.string.end_with?("avatar-#{USER_ID}.png\n")
@@ -168,7 +168,7 @@ class AvatarCommandTest < Minitest::Test
     with_temp_config do
       @mock_client.stub('auth.test', { 'ok' => true, 'user_id' => USER_ID })
       stub_avatar_profiles
-      stub_http(http_success('DATA'))
+      stub_http(http_success(PNG))
 
       assert_equal 0, run_command([])
       assert @io.string.end_with?("avatar-#{USER_ID}.png\n")
