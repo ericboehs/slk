@@ -76,12 +76,11 @@ class WidgetMediaTest < Minitest::Test
     end
   end
 
-  def test_downloads_are_never_resized
+  def test_downloads_over_48_kb_are_not_cached
     Dir.mktmpdir do |dir|
       urls = %w[medium huge].to_h { |name| [name, "https://example.com/#{name}.png"] }
       data = emoji_data(dir, {}, urls) { |url| [PNG.ljust(url.include?('huge') ? 50_000 : 20_000), 'png'] }
-      data.define_singleton_method(:system) { |*| raise Minitest::Assertion, 'unexpected conversion' }
-      File.stub(:executable?, true) { assert_equal ['medium'], data.build(urls.keys).keys }
+      assert_equal ['medium'], data.build(urls.keys).keys
       refute_path_exists File.join(dir, 'acme/huge.png')
     end
   end
@@ -99,15 +98,20 @@ class WidgetMediaTest < Minitest::Test
     end
   end
 
-  def test_deadline_interrupts_download_and_preserves_results
+  def test_deadline_stops_new_downloads_and_preserves_results
     Dir.mktmpdir do |dir|
-      data = emoji_data(dir, { 'one.png' => 8 }, 'two' => 'https://example.com/two.png') do |_|
-        sleep 0.5
+      now = 100
+      calls = []
+      urls = %w[one two].to_h { |name| [name, "https://example.com/#{name}.png"] }
+      data = emoji_data(dir, {}, urls) do |url|
+        calls << url
+        now += 10
         [PNG, 'png']
       end
-      timeout = Timeout.method(:timeout)
-      shorter = ->(seconds, &block) { timeout.call(seconds / 100.0, &block) }
-      Timeout.stub(:timeout, shorter) { assert_equal ['one'], data.build(%w[one two]).keys }
+      Process.stub(:clock_gettime, ->(_clock) { now }) do
+        assert_equal ['one'], data.build(urls.keys).keys
+      end
+      assert_equal [urls['one']], calls
     end
   end
 

@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require 'timeout'
-
 module Slk
   module Services
     # Bound the encoded payload rather than just the size of files on disk.
@@ -49,18 +47,21 @@ module Slk
       def build(names)
         @attempts = 0
         result = {}
-        Timeout.timeout(BUILD_TIMEOUT) { collect_images(names, result) }
-        result
-      rescue Timeout::Error
+        @deadline = monotonic_time + BUILD_TIMEOUT
+        collect_images(names, result)
         result
       end
 
       private
 
+      def monotonic_time
+        Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      end
+
       def collect_images(names, result)
         remaining = 160 * 1024
         names.each do |name|
-          break if result.size >= 40
+          break if result.size >= 40 || monotonic_time >= @deadline
 
           uri = image(name)
           next unless uri && uri.bytesize <= MAX_ENTRY
@@ -110,6 +111,8 @@ module Slk
 
         ext = File.extname(URI.parse(url).path).delete_prefix('.').downcase
         return unless ext.empty? || AvatarCache::MIME_BY_EXTENSION.key?(ext)
+
+        return if monotonic_time >= @deadline
 
         @attempts += 1
         @downloader.store(name, url)
