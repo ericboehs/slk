@@ -115,6 +115,36 @@ class WidgetMediaTest < Minitest::Test
     end
   end
 
+  def test_deadline_abandons_a_slow_emoji_body
+    Dir.mktmpdir do |dir|
+      now = 100
+      chunks = 0
+      response = Net::HTTPOK.new('1.1', '200', 'OK')
+      response['Content-Type'] = 'image/gif'
+      response.define_singleton_method(:read_body) do |&consume|
+        5.times do
+          chunks += 1
+          now += 4
+          consume.call('GIF89a')
+        end
+      end
+      http = Struct.new(:ipaddr, :use_ssl, :verify_mode, :cert_store, :open_timeout, :read_timeout).new
+      http.define_singleton_method(:request) { |_, &block| block.call(response) }
+      api = Struct.new(:custom_emoji).new({ 'slow' => 'https://example.com/slow.gif' })
+      data = Slk::Services::CustomEmojiData.new(dir, 'acme', api)
+      data.instance_variable_get(:@downloader).define_singleton_method(:resolve_public_ip) do |_|
+        now += 2
+        '93.184.216.34'
+      end
+      Process.stub(:clock_gettime, ->(_clock) { now }) do
+        Net::HTTP.stub(:new, http) { assert_empty data.build(['slow']) }
+      end
+      assert_equal 2, chunks
+      assert_equal [8, 8], [http.open_timeout, http.read_timeout]
+      assert_empty Dir.children(dir)
+    end
+  end
+
   def test_preserves_existing_emoji_directory_mode
     Dir.mktmpdir do |dir|
       data = emoji_data(dir, {}, 'custom' => 'https://example.com/custom.png') { |_| [PNG, 'png'] }
@@ -259,7 +289,7 @@ class WidgetMediaTest < Minitest::Test
     data = Slk::Services::CustomEmojiData.new(dir, 'acme', api)
     downloader = data.instance_variable_get(:@downloader)
     download ||= ->(*) {}
-    downloader.define_singleton_method(:download, &download)
+    downloader.define_singleton_method(:download) { |url, **| download.call(url) }
     data
   end
 end

@@ -172,13 +172,13 @@ module Slk
       # but the last one after a redirect does not have to, so each hop is
       # checked rather than only the first. A hop whose host resolves to a
       # non-public address is refused the same way.
-      def download(url)
+      def download(url, deadline: nil)
         uri = https_uri(url)
 
         (MAX_REDIRECTS + 1).times do
           return nil unless uri
 
-          hop = request(uri)
+          hop = request(uri, deadline)
           return hop[:image] if hop && hop[:image]
           return nil unless hop && hop[:redirect]
 
@@ -218,34 +218,40 @@ module Slk
       # throw caught inside the block would still let self.body drain the
       # rest of the response into memory. Unwinding past http.request skips
       # that read and closes the socket.
-      def request(uri)
+      def request(uri, deadline)
+        return nil if deadline && monotonic_time >= deadline
+
         ip = resolve_public_ip(uri.host)
         return nil unless ip
 
-        fetch_hop(uri, ip)
+        fetch_hop(uri, ip, deadline)
       rescue *NETWORK_ERRORS, SystemCallError => e
         debug("Failed to download avatar: #{e.message}")
         nil
       end
 
-      def fetch_hop(uri, ip)
+      def monotonic_time
+        Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      end
+
+      def fetch_hop(uri, ip, deadline)
         hop = nil
-        catch(:too_large) do
-          build_http_client(uri, ip).request(Net::HTTP::Get.new(uri)) do |response|
-            hop = read_response(response)
+        catch(:abandon_download) do
+          build_http_client(uri, ip, deadline).request(Net::HTTP::Get.new(uri)) do |response|
+            hop = read_response(response, deadline)
           end
           hop
         end
       end
 
-      def read_response(response)
+      def read_response(response, deadline)
         return { redirect: response['location'].to_s } if redirect?(response)
         return nil unless response.is_a?(Net::HTTPSuccess)
 
         ext = EXTENSION_BY_TYPE[content_type(response)]
         return nil unless ext
 
-        bytes = read_body(response)
+        bytes = read_body(response, deadline)
         return nil unless SIGNATURES.fetch(MIME_BY_EXTENSION.fetch(ext)).match?(bytes)
 
         { image: [bytes, ext] }
@@ -254,11 +260,13 @@ module Slk
       # Streams the body so an oversized response is abandoned rather than
       # read into memory in full. The throw is caught in #request, outside
       # http.request, so the connection closes instead of draining the rest.
-      def read_body(response)
+      def read_body(response, deadline)
         body = String.new(encoding: Encoding::BINARY)
         response.read_body do |chunk|
+          throw :abandon_download if deadline && monotonic_time >= deadline
+          throw :abandon_download if body.bytesize + chunk.bytesize > MAX_BYTES
+
           body << chunk
-          throw :too_large if body.bytesize > MAX_BYTES
         end
         body
       end
@@ -376,16 +384,26 @@ module Slk
       # uri.host stays the connection address so TLS SNI, certificate
       # verification, and the Host header still name the host; ipaddr pins the
       # socket to the address that resolve_public_ip validated.
-      def build_http_client(uri, ip)
+      def build_http_client(uri, ip, deadline)
         http = Net::HTTP.new(uri.host, uri.port)
         http.ipaddr = ip
         http.use_ssl = true
         http.verify_mode = OpenSSL::SSL::VERIFY_PEER
         http.cert_store = OpenSSL::X509::Store.new
         http.cert_store.set_default_paths
-        http.open_timeout = TIMEOUT
-        http.read_timeout = TIMEOUT
+        timeout = hop_timeout(deadline)
+        http.open_timeout = timeout
+        http.read_timeout = timeout
         http
+      end
+
+      def hop_timeout(deadline)
+        return TIMEOUT unless deadline
+
+        remaining = deadline - monotonic_time
+        throw :abandon_download unless remaining.positive?
+
+        [remaining, TIMEOUT].min
       end
 
       def debug(message)

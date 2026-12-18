@@ -18,10 +18,10 @@ module Slk
           @images_dir = dir
         end
 
-        def store(name, url)
+        def store(name, url, deadline:)
           return unless NAME.match?(name)
 
-          image = download(url)
+          image = download(url, deadline: deadline)
           write(name, *image) if image && image.first.bytesize <= MAX_ENTRY
         end
 
@@ -115,7 +115,7 @@ module Slk
         return if monotonic_time >= @deadline
 
         @attempts += 1
-        @downloader.store(name, url)
+        @downloader.store(name, url, deadline: @deadline)
       end
     end
   end
