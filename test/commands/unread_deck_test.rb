@@ -19,13 +19,17 @@ class UnreadDeckCommandTest < Minitest::Test
     @output = test_output
     @workspace = mock_workspace('test')
     @old_cache_home = ENV.fetch('XDG_CACHE_HOME', nil)
+    @old_local_app_data = ENV.fetch('LOCALAPPDATA', nil)
     @cache_home = Dir.mktmpdir('slk-deck-test')
+    # XdgPaths reads XDG_CACHE_HOME on Unix and LOCALAPPDATA on Windows
     ENV['XDG_CACHE_HOME'] = @cache_home
+    ENV['LOCALAPPDATA'] = @cache_home
     stub_default_apis
   end
 
   def teardown
     ENV['XDG_CACHE_HOME'] = @old_cache_home
+    ENV['LOCALAPPDATA'] = @old_local_app_data
     FileUtils.remove_entry(@cache_home) if @cache_home && File.directory?(@cache_home)
   end
 

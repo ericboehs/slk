@@ -146,6 +146,8 @@ class WidgetMediaTest < Minitest::Test
   end
 
   def test_preserves_existing_emoji_directory_mode
+    skip 'Windows has no Unix permission bits for File.chmod to set' if Gem.win_platform?
+
     Dir.mktmpdir do |dir|
       data = emoji_data(dir, {}, 'custom' => 'https://example.com/custom.png') { |_| [PNG, 'png'] }
       path = File.join(dir, 'acme')
