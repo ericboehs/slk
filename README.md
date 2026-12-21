@@ -163,6 +163,17 @@ slk thread unsubscribe <url>    # Stop following it
 
 Subscribing treats existing replies as read, so only new replies show up under Threads in `slk unread` (and in Slack's own Threads view). Requires a session (`xoxc`) token.
 
+### Uploading files
+
+```bash
+slk upload @alice notes.pdf "Here are the notes"   # DM a file with a comment (asks first)
+slk upload #dev build.log --title "Nightly log" -y  # Upload without the prompt
+slk upload <thread-url> trace.txt                    # Upload into a thread
+slk upload #dev report.pdf --dry-run --json          # Preview without uploading
+```
+
+`slk upload <target> <file> [<comment>]` takes the same targets as `slk send` (`#channel`, `@user`, a channel or DM id, or a message URL, which also picks the thread). It previews the workspace, target, file and comment and asks before uploading; off a terminal, pass `--yes`. It uses Slack's external upload flow (`files.getUploadURLExternal`, then `files.completeUploadExternal`). The file goes straight to Slack's one-time upload URL, without your token, and slk only accepts an https URL on a `slack.com` host. Empty files and files over Slack's 1 GB limit are refused before anything is sent.
+
 ### Activity
 
 ```bash

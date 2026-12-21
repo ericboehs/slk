@@ -2,7 +2,7 @@
 
 module Slk
   module Commands
-    # Confirmation prompt shared by mutating commands (send, react).
+    # Confirmation prompt shared by mutating commands (send, react, upload).
     # Without a terminal there is nobody to ask, so the caller must pass --yes.
     module WriteConfirmation
       private
@@ -47,6 +47,15 @@ module Slk
 
       def friendly_raw_target?(raw_target, channel_id)
         raw_target && !raw_target.include?('slack.com') && raw_target != channel_id
+      end
+
+      # A Slack URL names its own workspace; anything else resolves in -w or the primary one
+      def resolve_write_target(target)
+        parsed = Support::SlackUrlParser.new.parse(target)
+        default_ws = parsed ? nil : workspace_for_resolution
+        raise ConfigError, 'No workspace specified and no primary workspace configured' unless parsed || default_ws
+
+        target_resolver.resolve(target, default_workspace: default_ws)
       end
 
       def target_resolver

@@ -533,6 +533,21 @@ class UnreadDeckCommandTest < Minitest::Test
     refute item.key?('at'), "expected no at field, got #{item['at'].inspect}"
   end
 
+  def test_deck_falls_back_to_the_default_limit_for_a_non_positive_one
+    %w[0 -3 abc].each do |bad|
+      service = Slk::Services::TriageDeck.new(runner: runner, limit: bad)
+
+      assert_equal Slk::Services::TriageDeck::DEFAULT_LIMIT, service.instance_variable_get(:@limit), bad
+    end
+    assert_equal 2, Slk::Services::TriageDeck.new(runner: runner, limit: '2').instance_variable_get(:@limit)
+  end
+
+  def test_deck_debug_without_a_callback_is_silent
+    service = Slk::Services::TriageDeck.new(runner: runner)
+
+    assert_nil service.send(:debug, 'nobody listening')
+  end
+
   def test_deck_permalink_refuses_a_thread_ts_that_is_not_slack_shaped
     service = Slk::Services::TriageDeck.new(runner: runner)
 

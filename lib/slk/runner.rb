@@ -100,6 +100,10 @@ module Slk
       Api::Chat.new(@api_client, workspace(workspace_name))
     end
 
+    def files_api(workspace_name = nil)
+      Api::Files.new(@api_client, workspace(workspace_name))
+    end
+
     def reactions_api(workspace_name = nil)
       Api::Reactions.new(@api_client, workspace(workspace_name))
     end

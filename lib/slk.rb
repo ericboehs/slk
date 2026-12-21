@@ -100,6 +100,7 @@ module Slk
     autoload :GemojiSync, 'slk/services/gemoji_sync'
     autoload :EmojiDownloader, 'slk/services/emoji_downloader'
     autoload :FileDownloader, 'slk/services/file_downloader'
+    autoload :UploadTransfer, 'slk/services/upload_transfer'
     autoload :AvatarCache, 'slk/services/avatar_cache'
     autoload :EmojiSearcher, 'slk/services/emoji_searcher'
     autoload :ActivityEnricher, 'slk/services/activity_enricher'
@@ -173,6 +174,7 @@ module Slk
     autoload :WriteConfirmation, 'slk/commands/write_confirmation'
     autoload :Send, 'slk/commands/send'
     autoload :React, 'slk/commands/react'
+    autoload :Upload, 'slk/commands/upload'
     autoload :Status, 'slk/commands/status'
     autoload :Presence, 'slk/commands/presence'
     autoload :Dnd, 'slk/commands/dnd'
@@ -215,6 +217,7 @@ module Slk
     autoload :Team, 'slk/api/team'
     autoload :Huddles, 'slk/api/huddles'
     autoload :Chat, 'slk/api/chat'
+    autoload :Files, 'slk/api/files'
     autoload :Reactions, 'slk/api/reactions'
   end
 

@@ -60,7 +60,7 @@ module Slk
 
       def build_request
         target, text = extract_target_and_text
-        resolved = resolve_send_target(target)
+        resolved = resolve_write_target(target)
         thread_ts = resolve_thread_ts(resolved)
         Request.new(
           resolved: resolved,
@@ -102,14 +102,6 @@ module Slk
         return unless @options[:stdin] && !@options[:yes] && !@options[:dry_run]
 
         raise UsageError, '--stdin needs --yes: the confirmation prompt cannot read from stdin.'
-      end
-
-      def resolve_send_target(target)
-        parsed = Support::SlackUrlParser.new.parse(target)
-        default_ws = parsed ? nil : workspace_for_resolution
-        raise ConfigError, 'No workspace specified and no primary workspace configured' unless parsed || default_ws
-
-        target_resolver.resolve(target, default_workspace: default_ws)
       end
 
       def resolve_thread_ts(resolved)

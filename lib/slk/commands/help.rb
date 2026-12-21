@@ -14,6 +14,7 @@ module Slk
         ['thread', 'View a thread, or subscribe to it without replying'],
         ['send', 'Send a message to a channel, DM, or thread'],
         ['react', 'Add or remove an emoji reaction on a message'],
+        ['upload', 'Upload a file to a channel, DM, or thread'],
         ['search', 'Search messages across channels'],
         ['sent', 'Show your sent messages across workspaces'],
         ['unread', 'View and clear unread messages'],

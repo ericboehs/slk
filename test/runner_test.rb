@@ -201,6 +201,11 @@ class RunnerTest < Minitest::Test
     assert_kind_of Slk::Api::Team, create_runner.team_api
   end
 
+  def test_files_api_returns_files_api
+    setup_workspace
+    assert_kind_of Slk::Api::Files, create_runner.files_api
+  end
+
   def test_profile_resolver_returns_resolver_with_refresh
     setup_workspace
     resolver = create_runner.profile_resolver(refresh: true)

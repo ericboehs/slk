@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `slk upload <target> <file> [<comment>]` uploads a file to a channel, DM or thread, with an optional comment. It takes the same targets as `slk send` (a message URL uploads into its thread), plus `--title`, `--thread`, `--dry-run`, `--json` and `-w`. It asks before uploading (`--yes` off a terminal) and uses Slack's external upload flow. The bytes go to the one-time upload URL without your token, and only an https `slack.com` upload URL is accepted. Empty files and files over 1 GB are refused before any API call.
+
 - `slk thread <url> --widget` prints a read-only `slack-thread` canvas spec for a post or its whole thread, including a direct reply target, reactions and inline images. Add `--no-media` to omit images and theme.
 
 - `slk unread --deck` prints a triage-deck canvas widget as one JSON document (`{"type":"triage-deck","title":"slk unread","items":[...]}`) with one item per unread channel, DM, group DM and thread, newest first. Each item has the title, author, cached avatar, latest message as `summary`, the last five messages as `body`, and a Slack permalink. Channel and DM items carry `Mark read` and `Draft reply` actions; a thread item carries only `Draft reply`, because a mark read without a thread would clear its whole parent channel. `-n N` sets the messages read per conversation (1-5, default 5) and `-w NAME` limits it to one workspace. Read-only: it never marks anything read, and `--deck clear` is refused. The reply prompts name the target by channel id, workspace and thread, never by the label the other side chose.

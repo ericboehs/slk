@@ -12,6 +12,7 @@ module Slk
       'thread' => Commands::Thread,
       'send' => Commands::Send,
       'react' => Commands::React,
+      'upload' => Commands::Upload,
       'unread' => Commands::Unread,
       'catchup' => Commands::Catchup,
       'activity' => Commands::Activity,

@@ -66,6 +66,31 @@ class SendCommandTest < Minitest::Test
     assert_equal 'On it', json['text']
   end
 
+  def test_requires_a_target
+    err = assert_raises(Slk::UsageError) { build_command(['--yes']).execute }
+    assert_includes err.message, 'Usage: slk send <target> <message>'
+  end
+
+  def test_requires_message_text
+    err = assert_raises(Slk::UsageError) { build_command(%w[C123 --yes]).execute }
+    assert_includes err.message, '(or pass --stdin)'
+  end
+
+  def test_dry_run_thread_reply_shows_broadcast_no
+    cmd = build_command(['https://acme.slack.com/archives/C123/p1764878120441900', 'On it', '--dry-run'])
+
+    assert_equal 0, cmd.execute
+    assert_includes @io.string, 'Broadcast: no'
+  end
+
+  def test_sent_without_ts_omits_the_ts_label
+    @mock_client.stub('chat.postMessage', { 'ok' => true })
+
+    assert_equal 0, build_command(%w[C123 hello --yes]).execute
+    assert_includes @io.string, 'Sent to acme/C123'
+    refute_includes @io.string, '[ts'
+  end
+
   def test_tty_prompt_yes_sends_message
     @mock_client.stub('chat.postMessage', { 'ok' => true, 'ts' => '1764878122.000100' })
     cmd = build_command(['C123', 'Ship it'], input: FakeTty.new("y\n"))
