@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-22
+
 ### Added
 
 - `slk upload <target> <file> [<comment>]` uploads a file to a channel, DM or thread, with an optional comment. It takes the same targets as `slk send` (a message URL uploads into its thread), plus `--title`, `--thread`, `--dry-run`, `--json` and `-w`. It asks before uploading (`--yes` off a terminal) and uses Slack's external upload flow. The bytes go to the one-time upload URL without your token, and only an https `slack.com` upload URL is accepted. Empty files and files over 1 GB are refused before any API call.
@@ -391,7 +393,8 @@ Initial release of the Ruby rewrite. Pure Ruby, no external dependencies.
   - Pure Ruby stdlib - no gem dependencies
   - Ruby 3.2+ with modern features (Data.define, pattern matching)
 
-[Unreleased]: https://github.com/ericboehs/slk/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/ericboehs/slk/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/ericboehs/slk/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/ericboehs/slk/releases/tag/v0.17.0
 [0.16.0]: https://github.com/ericboehs/slk/releases/tag/v0.16.0
 [0.15.0]: https://github.com/ericboehs/slk/releases/tag/v0.15.0
