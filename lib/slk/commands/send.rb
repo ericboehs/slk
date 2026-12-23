@@ -139,7 +139,7 @@ module Slk
 
       def deliver_message(req)
         ensure_can_confirm!(REFUSAL, input: @input)
-        print_preview(req) unless @options[:yes] || @options[:json]
+        print_preview(req) unless @options[:yes]
         return cancel_send unless confirm_write?('Send this message?', refusal: REFUSAL, input: @input)
 
         report_sent(req, post_request(req))
@@ -159,11 +159,11 @@ module Slk
       end
 
       def print_preview(req)
-        puts "Workspace: #{req.resolved.workspace.name}"
-        puts "Target:    #{formatted_target(req)}"
-        puts "Broadcast: #{req.broadcast ? 'yes' : 'no'}" if req.thread_ts
-        puts 'Message:'
-        req.text.each_line { |line| puts "  #{line.chomp}" }
+        preview_puts "Workspace: #{req.resolved.workspace.name}"
+        preview_puts "Target:    #{formatted_target(req)}"
+        preview_puts "Broadcast: #{req.broadcast ? 'yes' : 'no'}" if req.thread_ts
+        preview_puts 'Message:'
+        req.text.each_line { |line| preview_puts "  #{line.chomp}" }
       end
 
       def report_sent(req, response)

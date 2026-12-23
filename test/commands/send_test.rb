@@ -102,6 +102,16 @@ class SendCommandTest < Minitest::Test
     assert_equal({ channel: 'C123', text: 'Ship it' }, call[:params])
   end
 
+  def test_json_on_a_tty_shows_the_preview_and_prompt_on_stderr
+    @mock_client.stub('chat.postMessage', { 'ok' => true, 'ts' => '1764878122.000100' })
+    cmd = build_command(['C123', 'Ship it', '--json'], input: FakeTty.new("y\n"))
+
+    assert_equal 0, cmd.execute
+    assert_includes @err.string, '  Ship it'
+    assert_includes @err.string, 'Send this message? [y/N]'
+    assert_equal true, JSON.parse(@io.string)['ok']
+  end
+
   def test_tty_prompt_no_cancels_without_sending
     cmd = build_command(%w[C123 Oops], input: FakeTty.new("n\n"))
 

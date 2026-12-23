@@ -37,6 +37,15 @@ module Slk
         @io.print(message) unless @quiet
       end
 
+      # Plain text on stderr, for prompts and previews when stdout carries JSON
+      def err_puts(message = '')
+        @err.puts(message) unless @quiet
+      end
+
+      def err_print(message)
+        @err.print(message) unless @quiet
+      end
+
       def error(message)
         @err.puts(colorize("#{red('Error:')} #{message}"))
       end

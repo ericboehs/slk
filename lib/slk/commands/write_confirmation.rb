@@ -17,8 +17,21 @@ module Slk
         return true if @options[:yes]
 
         ensure_can_confirm!(refusal, input: input)
-        output.print("#{question} [y/N] ")
+        @options[:json] ? output.err_print("#{question} [y/N] ") : output.print("#{question} [y/N] ")
         input.gets.to_s.strip.downcase.start_with?('y')
+      end
+
+      # Preview lines before a prompt. With --json, stdout carries only the JSON
+      # result, so the preview goes to stderr instead of being skipped: the
+      # prompt still needs something to confirm.
+      def preview_puts(line = '')
+        @options[:json] ? output.err_puts(line) : puts(line)
+      end
+
+      # Escapes control characters (newlines, ANSI escapes) in untrusted text
+      # shown in a preview, so it can't fake extra preview lines.
+      def safe_text(text)
+        text.to_s.scrub.gsub(/[[:cntrl:]]/) { |c| c.dump[1..-2] }
       end
 
       def reject_all_workspaces!(command_name)

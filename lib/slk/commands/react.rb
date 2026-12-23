@@ -147,7 +147,7 @@ module Slk
 
       def apply_reaction(req)
         ensure_can_confirm!(REFUSAL, input: @input)
-        print_preview(req) unless @options[:yes] || @options[:json]
+        print_preview(req) unless @options[:yes]
         prompt = "#{action_verb} :#{req.emoji}: reaction?"
         return cancel_reaction unless confirm_write?(prompt, refusal: REFUSAL, input: @input)
 
@@ -172,9 +172,9 @@ module Slk
 
       def print_preview(req)
         dest = channel_display(req.resolved.workspace, req.resolved.channel_id, req.raw_target)
-        puts "Workspace: #{req.resolved.workspace.name}"
-        puts "Target:    #{dest} [ts #{req.timestamp}]"
-        puts "Action:    #{action_verb.downcase} :#{req.emoji}:"
+        preview_puts "Workspace: #{req.resolved.workspace.name}"
+        preview_puts "Target:    #{dest} [ts #{req.timestamp}]"
+        preview_puts "Action:    #{action_verb.downcase} :#{req.emoji}:"
       end
 
       def report_done(req)

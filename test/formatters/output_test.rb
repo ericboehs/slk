@@ -30,6 +30,21 @@ class OutputTest < Minitest::Test
     refute_includes @err.string, 'c'
   end
 
+  def test_err_puts_and_err_print_write_plain_text_to_err
+    out = output
+    out.err_puts('preview')
+    out.err_print('ok? ')
+    assert_equal "preview\nok? ", @err.string
+    assert_equal '', @io.string
+  end
+
+  def test_quiet_silences_err_puts_and_err_print
+    out = output(quiet: true)
+    out.err_puts('preview')
+    out.err_print('ok? ')
+    assert_equal '', @err.string
+  end
+
   def test_error_writes_to_err
     output.error('boom')
     assert_includes @err.string, 'Error'

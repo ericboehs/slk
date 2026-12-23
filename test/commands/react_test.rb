@@ -97,6 +97,16 @@ class ReactCommandTest < Minitest::Test
     )
   end
 
+  def test_json_on_a_tty_shows_the_preview_and_prompt_on_stderr
+    @mock_client.stub('reactions.add', { 'ok' => true })
+    cmd = build_command(['C123', '1764878120.441900', 'eyes', '--json'], input: FakeTty.new("y\n"))
+
+    assert_equal 0, cmd.execute
+    assert_includes @err.string, 'Action:    add :eyes:'
+    assert_includes @err.string, 'Add :eyes: reaction? [y/N]'
+    assert_equal true, JSON.parse(@io.string)['ok']
+  end
+
   def test_tty_prompt_no_cancels
     cmd = build_command(['C123', '1764878120.441900', 'eyes'], input: FakeTty.new("n\n"))
 
