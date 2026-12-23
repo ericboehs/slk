@@ -20,6 +20,19 @@ class UploadCommandTest < Minitest::Test
     end
   end
 
+  # Runs a block when the prompt is answered, i.e. after the preview was shown
+  class HookedTty < FakeTty
+    def initialize(answer, &hook)
+      super(answer)
+      @hook = hook
+    end
+
+    def gets(...)
+      @hook.call
+      super
+    end
+  end
+
   def setup
     @io = StringIO.new
     @err = StringIO.new
@@ -95,6 +108,38 @@ class UploadCommandTest < Minitest::Test
     assert_includes err.message, "Can't read"
   ensure
     File.chmod(0o644, @file)
+  end
+
+  def test_path_that_is_no_longer_a_regular_file_when_opened
+    File.stub(:file?, true) do
+      err = assert_raises(Slk::UsageError) { build_command(['D123', @dir, '--yes']).execute }
+      assert_includes err.message, 'Not a regular file'
+    end
+    assert_empty @mock_client.calls
+  end
+
+  def test_file_that_becomes_unreadable_before_it_is_opened
+    File.chmod(0o000, @file)
+    skip 'running as root, file stays readable' if File.readable?(@file)
+
+    File.stub(:readable?, true) do
+      err = assert_raises(Slk::UsageError) { build_command(['D123', @file, '--yes']).execute }
+      assert_includes err.message, "Can't read"
+    end
+  ensure
+    File.chmod(0o644, @file)
+  end
+
+  def test_file_that_vanishes_before_it_is_opened
+    gone = File.join(@dir, 'gone.pdf')
+    File.stub(:exist?, true) do
+      File.stub(:file?, true) do
+        File.stub(:readable?, true) do
+          err = assert_raises(Slk::UsageError) { build_command(['D123', gone, '--yes']).execute }
+          assert_includes err.message, 'No such file'
+        end
+      end
+    end
   end
 
   def test_empty_file
@@ -213,6 +258,54 @@ class UploadCommandTest < Minitest::Test
     assert_equal 1, cmd.execute
     assert_empty @mock_client.calls
     assert_empty @transfer.posts
+  end
+
+  def test_uploads_the_confirmed_file_even_if_the_path_is_swapped_after_the_prompt
+    skip 'Windows cannot rename over an open file' if Gem.win_platform?
+    other = File.join(@dir, 'other.bin')
+    File.binwrite(other, 'SWAPPED-IN CONTENT')
+    input = HookedTty.new("y\n") { File.rename(other, @file) }
+
+    assert_equal 0, build_command(['D123', @file], input: input).execute
+    assert_equal [['https://files.slack.com/upload/v1/X', "%PDF-1.7\nbytes"]], @transfer.posts
+  end
+
+  def test_refuses_a_file_that_grew_after_it_was_confirmed
+    input = HookedTty.new("y\n") { File.open(@file, 'ab') { |f| f.write('MORE') } }
+
+    err = assert_raises(Slk::UsageError) { build_command(['D123', @file], input: input).execute }
+    assert_includes err.message, 'changed after it was confirmed'
+    assert_empty @transfer.posts
+  end
+
+  def test_refuses_a_file_that_shrank_after_it_was_confirmed
+    input = HookedTty.new("y\n") { File.binwrite(@file, 'x') }
+
+    err = assert_raises(Slk::UsageError) { build_command(['D123', @file], input: input).execute }
+    assert_includes err.message, 'changed after it was confirmed'
+    assert_empty @transfer.posts
+  end
+
+  def test_preview_escapes_control_characters_so_they_cannot_fake_a_line
+    title = "Notes\nTarget:    #general (C999)\e[2K"
+    cmd = build_command(['D123', @file, "hi\e]0;x\a", '--title', title, '--dry-run'])
+
+    assert_equal 0, cmd.execute
+    lines = @io.string.lines.map(&:chomp)
+    assert_equal 1, lines.count { |l| l.start_with?('Target:') }, @io.string
+    assert_includes lines, 'Title:     Notes\nTarget:    #general (C999)\e[2K'
+    assert_includes lines, '  hi\e]0;x\a'
+    refute_includes @io.string, "\e"
+  end
+
+  def test_json_on_a_tty_shows_the_preview_and_prompt_on_stderr
+    cmd = build_command(['D123', @file, '--json'], input: FakeTty.new("y\n"))
+
+    assert_equal 0, cmd.execute
+    assert_includes @err.string, 'File:      guide.pdf (14 B)'
+    assert_includes @err.string, 'Upload this file? [y/N]'
+    json = JSON.parse(@io.string)
+    assert_equal true, json['ok']
   end
 
   def test_missing_file_id_in_response_still_reports

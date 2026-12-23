@@ -7,7 +7,7 @@ module Slk
     class Upload < Base
       include WriteConfirmation
 
-      Request = Data.define(:resolved, :raw_target, :path, :filename, :size, :title, :comment, :thread_ts)
+      Request = Data.define(:resolved, :raw_target, :io, :filename, :size, :title, :comment, :thread_ts)
       REFUSAL = 'Uploading a file to Slack needs a terminal prompt or --yes (use --dry-run to preview).'
       TS_PATTERN = Support::SlackIds::TS
       MAX_BYTES = 1024**3 # Slack's per-file limit
@@ -23,10 +23,7 @@ module Slk
 
         reject_all_workspaces!('upload')
         ensure_can_confirm!(REFUSAL, input: @input) unless @options[:dry_run]
-        req = build_request
-        return run_dry_run(req) if @options[:dry_run]
-
-        deliver_upload(req)
+        run_request(build_request)
       end
 
       protected
@@ -61,12 +58,29 @@ module Slk
         target, path = positional_args.first(2)
         raise UsageError, 'Usage: slk upload <target> <file> [<comment>] [options]' unless target && path
 
-        size = checked_size(path)
+        io = open_checked(path)
+        close_on_error(io) { request_for(target, path, io) }
+      end
+
+      def request_for(target, path, io)
         resolved = resolve_write_target(target)
         filename = File.basename(path)
-        Request.new(resolved: resolved, raw_target: target, path: path, filename: filename, size: size,
+        Request.new(resolved: resolved, raw_target: target, io: io, filename: filename, size: File.size(io),
                     title: @options[:title] || filename, comment: comment_text,
                     thread_ts: resolve_thread_ts(resolved))
+      end
+
+      def run_request(req)
+        @options[:dry_run] ? run_dry_run(req) : deliver_upload(req)
+      ensure
+        req.io.close
+      end
+
+      def close_on_error(io)
+        yield
+      rescue StandardError
+        io.close
+        raise
       end
 
       def comment_text
@@ -75,16 +89,43 @@ module Slk
         text.empty? ? nil : text
       end
 
-      def checked_size(path)
+      # Opens the file once and checks the open handle (fstat), so the file that
+      # is previewed, confirmed and sent is the same one even if the path is
+      # swapped in between. Non-blocking, so a path swapped for a FIFO can't hang.
+      def open_checked(path)
         raise UsageError, "No such file: #{path}" unless File.exist?(path)
         raise UsageError, "Not a regular file: #{path}" unless File.file?(path)
         raise UsageError, "Can't read #{path}" unless File.readable?(path)
 
-        size = File.size(path)
+        io = open_readonly(path)
+        close_on_error(io) { check_open_file(io, path) }
+        io
+      end
+
+      def open_readonly(path)
+        File.open(path, File::RDONLY | File::BINARY | File::NONBLOCK)
+      rescue Errno::EACCES
+        raise UsageError, "Can't read #{path}"
+      rescue Errno::ENOENT
+        raise UsageError, "No such file: #{path}"
+      end
+
+      def check_open_file(io, path)
+        raise UsageError, "Not a regular file: #{path}" unless io.stat.file?
+
+        size = File.size(io)
         raise UsageError, "#{path} is empty; Slack won't take an empty file." if size.zero?
         raise UsageError, "#{path} is #{human_size(size)}; Slack's limit is 1 GB." if size > MAX_BYTES
+      end
 
-        size
+      # Reads exactly the confirmed number of bytes from the handle opened and
+      # checked before the prompt; a file that grew or shrank since is refused.
+      def confirmed_bytes(req)
+        req.io.rewind
+        bytes = req.io.read(req.size) || ''
+        return bytes if bytes.bytesize == req.size && req.io.read(1).nil?
+
+        raise UsageError, "#{req.filename} changed after it was confirmed; nothing uploaded."
       end
 
       def resolve_thread_ts(resolved)
@@ -114,7 +155,7 @@ module Slk
       end
 
       def deliver_upload(req)
-        print_preview(req) unless @options[:yes] || @options[:json]
+        print_preview(req) unless @options[:yes]
         return cancel_upload unless confirm_write?('Upload this file?', refusal: REFUSAL, input: @input)
 
         report_uploaded(req, upload(req))
@@ -123,7 +164,7 @@ module Slk
 
       def upload(req)
         runner.files_api(req.resolved.workspace.name).upload(
-          bytes: File.binread(req.path), filename: req.filename, title: req.title,
+          bytes: confirmed_bytes(req), filename: req.filename, title: req.title,
           channel_id: req.resolved.channel_id, thread_ts: req.thread_ts, initial_comment: req.comment
         )
       end
@@ -133,19 +174,26 @@ module Slk
         1
       end
 
+      # File names, titles and comments are shown with control characters
+      # escaped, so a name holding a newline or ANSI codes can't fake a line
+      # of the preview (a second "Target:") above the prompt.
       def print_preview(req)
-        puts "Workspace: #{req.resolved.workspace.name}"
-        puts "Target:    #{formatted_target(req)}"
-        puts "File:      #{req.filename} (#{human_size(req.size)})"
-        puts "Title:     #{req.title}" unless req.title == req.filename
+        preview_puts "Workspace: #{req.resolved.workspace.name}"
+        preview_puts "Target:    #{safe_text(formatted_target(req))}"
+        print_file(req)
         print_comment(req.comment)
+      end
+
+      def print_file(req)
+        preview_puts "File:      #{safe_text(req.filename)} (#{human_size(req.size)})"
+        preview_puts "Title:     #{safe_text(req.title)}" unless req.title == req.filename
       end
 
       def print_comment(comment)
         return unless comment
 
-        puts 'Comment:'
-        comment.each_line { |line| puts "  #{line.chomp}" }
+        preview_puts 'Comment:'
+        comment.each_line { |line| preview_puts "  #{safe_text(line.chomp)}" }
       end
 
       def report_uploaded(req, response)
