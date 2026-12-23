@@ -97,4 +97,15 @@ class FilesApiTest < Minitest::Test
 
     assert_instance_of Slk::Services::UploadTransfer, api.instance_variable_get(:@transfer)
   end
+
+  def test_failed_complete_names_the_uploaded_but_unshared_file
+    @mock_client.stub('files.completeUploadExternal', Slk::ApiError.new('channel_not_found', code: :channel_not_found))
+
+    err = assert_raises(Slk::ApiError) { @api.upload(bytes: 'x', filename: 'a.pdf', channel_id: 'D1') }
+    assert_includes err.message, 'F123'
+    assert_includes err.message, 'not shared'
+    assert_includes err.message, 'channel_not_found'
+    assert_equal :channel_not_found, err.code
+    assert_equal 1, @transfer.posts.size
+  end
 end

@@ -22,8 +22,7 @@ module Slk
 
         target = get_upload_url(filename: filename, length: bytes.bytesize)
         @transfer.post(target['upload_url'], bytes)
-        complete_upload(file_id: target['file_id'], title: options[:title] || filename, channel_id: channel_id,
-                        thread_ts: options[:thread_ts], initial_comment: options[:initial_comment])
+        complete_after_transfer(target['file_id'], filename, channel_id, options)
       end
 
       def get_upload_url(filename:, length:)
@@ -35,6 +34,17 @@ module Slk
         params[:thread_ts] = thread_ts if thread_ts
         params[:initial_comment] = initial_comment if initial_comment && !initial_comment.empty?
         @api.post_form(@workspace, 'files.completeUploadExternal', params)
+      end
+
+      private
+
+      # By now the bytes are on Slack's side. If sharing them fails, the file is
+      # left uploaded but unshared, so say which file instead of failing quietly.
+      def complete_after_transfer(file_id, filename, channel_id, options)
+        complete_upload(file_id: file_id, title: options[:title] || filename, channel_id: channel_id,
+                        thread_ts: options[:thread_ts], initial_comment: options[:initial_comment])
+      rescue ApiError => e
+        raise ApiError.new("#{filename} was uploaded as #{file_id} but not shared: #{e.message}", code: e.code)
       end
     end
   end
