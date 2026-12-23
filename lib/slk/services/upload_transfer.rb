@@ -10,8 +10,9 @@ module Slk
       ALLOWED_HOST = /(\A|\.)slack\.com\z/
       TIMEOUTS = { open: 15, read: 120, write: 300 }.freeze
       NETWORK_ERRORS = [
-        SocketError, Errno::ECONNREFUSED, Errno::ECONNRESET, Errno::ETIMEDOUT,
-        Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout, OpenSSL::SSL::SSLError
+        SocketError, IOError, Errno::ECONNREFUSED, Errno::ECONNRESET, Errno::ECONNABORTED, Errno::EPIPE,
+        Errno::EHOSTUNREACH, Errno::ETIMEDOUT, Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout,
+        Net::HTTPBadResponse, OpenSSL::SSL::SSLError
       ].freeze
 
       def initialize(http_start: Net::HTTP.method(:start))

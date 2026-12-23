@@ -72,6 +72,19 @@ class UploadTransferTest < Minitest::Test
     assert_includes err.message, 'ECONNRESET'
   end
 
+  def test_cut_off_and_malformed_responses_raise_api_error
+    [Errno::EPIPE.new, Errno::ECONNABORTED.new, Errno::EHOSTUNREACH.new, IOError.new('closed stream'),
+     Net::HTTPBadResponse.new('wrong status line')].each do |failure|
+      start = FakeStart.new(raise_error: failure)
+
+      err = assert_raises(Slk::ApiError, "#{failure.class} should become an ApiError") do
+        Slk::Services::UploadTransfer.new(http_start: start).post(UPLOAD_URL, 'x')
+      end
+      assert_equal :upload_failed, err.code
+      assert_includes err.message, failure.class.name
+    end
+  end
+
   def test_refuses_plain_http
     assert_refused('http://files.slack.com/upload/v1/ABC123')
   end
