@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `slk upload` works on Windows again. The file was opened with a flag that means write-only there, so every upload failed with "not opened for reading".
+
 ## [0.18.0] - 2026-12-22
 
 ### Added

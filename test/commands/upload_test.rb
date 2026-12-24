@@ -118,6 +118,26 @@ class UploadCommandTest < Minitest::Test
     assert_empty @mock_client.calls
   end
 
+  # Windows refuses to open a folder; elsewhere the open handle is checked
+  def test_folder_that_cannot_be_opened
+    File.stub(:file?, true) do
+      File.stub(:open, ->(*) { raise Errno::EISDIR }) do
+        err = assert_raises(Slk::UsageError) { build_command(['D123', @dir, '--yes']).execute }
+        assert_includes err.message, 'Not a regular file'
+      end
+    end
+  end
+
+  def test_opens_without_nonblock_on_windows_only
+    cmd = build_command([])
+
+    windows = Gem.stub(:win_platform?, true) { cmd.send(:open_flags) }
+    elsewhere = Gem.stub(:win_platform?, false) { cmd.send(:open_flags) }
+
+    assert_equal File::RDONLY | File::BINARY, windows
+    assert_equal File::RDONLY | File::BINARY | File::NONBLOCK, elsewhere
+  end
+
   def test_file_that_becomes_unreadable_before_it_is_opened
     File.chmod(0o000, @file)
     skip 'running as root, file stays readable' if File.readable?(@file)
@@ -296,6 +316,22 @@ class UploadCommandTest < Minitest::Test
     assert_includes lines, 'Title:     Notes\nTarget:    #general (C999)\e[2K'
     assert_includes lines, '  hi\e]0;x\a'
     refute_includes @io.string, "\e"
+  end
+
+  def test_preview_escapes_direction_and_zero_width_characters
+    cmd = build_command(['D123', @file, '--title', "annual\u202Efdp.exe\u200B", '--dry-run'])
+
+    assert_equal 0, cmd.execute
+    assert_includes @io.string.lines.map(&:chomp), 'Title:     annual\u202Efdp.exe\u200B'
+  end
+
+  def test_success_line_escapes_the_file_name
+    skip 'Windows file names cannot hold control characters' if Gem.win_platform?
+    file = File.join(@dir, "a\e[2Kb.pdf")
+    File.binwrite(file, 'bytes')
+
+    assert_equal 0, build_command(['D123', file, '--yes']).execute
+    assert_includes @io.string, 'Uploaded a\e[2Kb.pdf to acme/D123 [F0CU3]'
   end
 
   def test_json_on_a_tty_shows_the_preview_and_prompt_on_stderr

@@ -91,7 +91,7 @@ module Slk
 
       # Opens the file once and checks the open handle (fstat), so the file that
       # is previewed, confirmed and sent is the same one even if the path is
-      # swapped in between. Non-blocking, so a path swapped for a FIFO can't hang.
+      # swapped in between.
       def open_checked(path)
         raise UsageError, "No such file: #{path}" unless File.exist?(path)
         raise UsageError, "Not a regular file: #{path}" unless File.file?(path)
@@ -103,11 +103,20 @@ module Slk
       end
 
       def open_readonly(path)
-        File.open(path, File::RDONLY | File::BINARY | File::NONBLOCK)
+        File.open(path, open_flags)
       rescue Errno::EACCES
         raise UsageError, "Can't read #{path}"
       rescue Errno::ENOENT
         raise UsageError, "No such file: #{path}"
+      rescue Errno::EISDIR
+        raise UsageError, "Not a regular file: #{path}"
+      end
+
+      # Non-blocking, so a path swapped for a FIFO can't hang. Not on Windows,
+      # where Ruby's NONBLOCK has the value of write-only: every read then fails.
+      def open_flags
+        flags = File::RDONLY | File::BINARY
+        Gem.win_platform? ? flags : flags | File::NONBLOCK
       end
 
       def check_open_file(io, path)
@@ -201,7 +210,8 @@ module Slk
         return output_json(preview_payload(req, dry_run: false).merge(ok: true, file_id: file_id)) if @options[:json]
 
         id_label = (" [#{file_id}]" if file_id)
-        success("Uploaded #{req.filename} to #{req.resolved.workspace.name}/#{formatted_target(req)}#{id_label}")
+        target = "#{req.resolved.workspace.name}/#{safe_text(formatted_target(req))}"
+        success("Uploaded #{safe_text(req.filename)} to #{target}#{id_label}")
       end
 
       def formatted_target(req)
