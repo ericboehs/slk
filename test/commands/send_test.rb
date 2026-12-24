@@ -121,6 +121,26 @@ class SendCommandTest < Minitest::Test
     assert_equal true, JSON.parse(@io.string)['ok']
   end
 
+  def test_refuses_quiet_without_yes
+    [%w[--quiet], %w[--quiet --json]].each do |flags|
+      stdin = FakeTty.new("y\n")
+      cmd = build_command(['C123', 'Ship it', *flags], input: stdin)
+
+      err = assert_raises(Slk::UsageError) { cmd.execute }
+      assert_includes err.message, '--quiet needs --yes'
+      assert_equal 0, stdin.pos, 'an unseen prompt takes no answer'
+    end
+    assert_empty @mock_client.calls
+  end
+
+  def test_quiet_with_yes_sends
+    @mock_client.stub('chat.postMessage', { 'ok' => true, 'ts' => '1764878122.000100' })
+
+    assert_equal 0, build_command(['C123', 'Ship it', '--quiet', '--yes']).execute
+    assert_equal 1, @mock_client.calls.size
+    assert_empty @io.string
+  end
+
   def test_tty_prompt_no_cancels_without_sending
     cmd = build_command(%w[C123 Oops], input: FakeTty.new("n\n"))
 

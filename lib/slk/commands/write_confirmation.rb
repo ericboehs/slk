@@ -8,9 +8,11 @@ module Slk
       private
 
       def ensure_can_confirm!(refusal, input: $stdin)
-        return if @options[:yes] || input.tty?
+        return if @options[:yes]
+        raise UsageError, refusal unless input.tty?
+        return unless @options[:quiet]
 
-        raise UsageError, refusal
+        raise UsageError, '--quiet needs --yes: it hides the preview and the confirmation prompt.'
       end
 
       def confirm_write?(question, refusal:, input: $stdin)
