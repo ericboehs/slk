@@ -52,6 +52,15 @@ class SendCommandTest < Minitest::Test
     assert_includes @io.string, 'dry run'
   end
 
+  def test_preview_escapes_control_characters_in_the_message
+    cmd = build_command(['C123', "one\e[2K\ntwo\u202E", '--dry-run'])
+
+    assert_equal 0, cmd.execute
+    lines = @io.string.lines.map(&:chomp)
+    assert_includes lines, '  one\e[2K'
+    assert_includes lines, '  two\u202E'
+  end
+
   def test_dry_run_json_outputs_structured_preview
     cmd = build_command(['https://acme.slack.com/archives/C123/p1764878120441900', 'On it', '--dry-run', '--json'])
 

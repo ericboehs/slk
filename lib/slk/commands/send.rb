@@ -160,10 +160,10 @@ module Slk
 
       def print_preview(req)
         preview_puts "Workspace: #{req.resolved.workspace.name}"
-        preview_puts "Target:    #{formatted_target(req)}"
+        preview_puts "Target:    #{safe_text(formatted_target(req))}"
         preview_puts "Broadcast: #{req.broadcast ? 'yes' : 'no'}" if req.thread_ts
         preview_puts 'Message:'
-        req.text.each_line { |line| preview_puts "  #{line.chomp}" }
+        req.text.each_line { |line| preview_puts "  #{safe_text(line.chomp)}" }
       end
 
       def report_sent(req, response)

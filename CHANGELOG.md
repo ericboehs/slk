@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `slk upload` works on Windows again. The file was opened with a flag that means write-only there, so every upload failed with "not opened for reading".
+- The `slk send` preview escapes control characters in the message, as `slk upload` does, and both now escape invisible direction and zero-width characters too. The "Uploaded ..." line escapes the file name.
 
 ## [0.18.0] - 2026-12-22
 

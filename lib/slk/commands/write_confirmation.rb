@@ -28,10 +28,12 @@ module Slk
         @options[:json] ? output.err_puts(line) : puts(line)
       end
 
-      # Escapes control characters (newlines, ANSI escapes) in untrusted text
-      # shown in a preview, so it can't fake extra preview lines.
+      # Escapes control characters (newlines, ANSI escapes) and invisible ones
+      # (text direction, zero width) in untrusted text shown in the terminal, so
+      # it can't fake extra preview lines or show a file name's ending reversed.
       def safe_text(text)
-        text.to_s.scrub.gsub(/[[:cntrl:]]/) { |c| c.dump[1..-2] }
+        text.to_s.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
+            .gsub(/[[:cntrl:]\p{Cf}]/) { |c| c.dump[1..-2] }
       end
 
       def reject_all_workspaces!(command_name)
